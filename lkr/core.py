@@ -1279,7 +1279,10 @@ def debug_report():
             break
     else:
         parts.append(("log", "No log found. Run `lazy-kali-ricer debug on`, reproduce the problem, then report again."))
-    text = "\n".join("===== %s =====\n%s\n" % (title, body.strip()) for title, body in parts)
+    last = os.path.join(CACHE, "last-login.txt")  # written by scripts/login-check.sh 20 s into each login
+    if os.path.isfile(last):
+        parts.append(("last Hyprland login (session, devices, log head)", _quiet("head", "-n", "400", last)))
+    text ="\n".join("===== %s =====\n%s\n" % (title, body.strip()) for title, body in parts)
     text = text.replace(HOME, "~")
     for secret, shown in ((getpass.getuser(), "USER"), (socket.gethostname(), "HOST")):
         if secret != "kali":  # stock Kali name: not personal, and part of version strings

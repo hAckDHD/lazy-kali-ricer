@@ -127,6 +127,8 @@ hl.on("hyprland.start", function()
     for _, cmd in ipairs(S.autostart) do hl.exec_cmd(cmd) end
     -- A note at login that Super+K lists the shortcuts (only a notification: it never takes the keyboard).
     hl.exec_cmd(menus .. " keys login")
+    -- 20 s in: save the log to disk, and log out if no keyboard or mouse reached Hyprland.
+    hl.exec_cmd("sleep 20; ~/.config/hypr/scripts/login-check.sh")
 end)
 
 ---------------
