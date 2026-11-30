@@ -13,7 +13,7 @@ gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
 from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk  # noqa: E402
 
-from . import burp, core, fetch, files, kit, sync, term  # noqa: E402
+from . import burp, core, fetch, files, fm, kit, sync, term  # noqa: E402
 
 NONE, CUSTOM_CMD = "", "__custom__"
 
@@ -138,7 +138,7 @@ class Ricer(Gtk.Window):
         for title, build in (("Apps", self.page_apps), ("Displays", self.page_displays), ("Shortcuts", self.page_shortcuts),
                              ("Get apps", self.page_get_apps), ("Browsers & tools", self.page_kit), ("Sync devices", self.page_sync),
                              ("Theme", self.page_theme), ("Wallpaper", self.page_wallpaper),
-                             ("Bar", self.page_bar), ("Terminal", self.page_terminal),
+                             ("Bar", self.page_bar), ("Terminal", self.page_terminal), ("File manager", self.page_fm),
                              ("Clipboard", self.page_clipboard), ("Update & debug", self.page_debug),
                              ("Uninstall", self.page_uninstall)):
             page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10, border_width=14)
@@ -457,6 +457,93 @@ class Ricer(Gtk.Window):
             win.fullscreen_on_monitor(Gdk.Screen.get_default(), i)
             win.show_all()
             GLib.timeout_add(2500, win.destroy)
+
+    # ----- File manager -----
+    def page_fm(self, page):
+        self.head(page, "Colours")
+        self.note(page, "Colours for Thunar (and Nemo) only: other apps keep the GTK theme. A file manager that is "
+                        "already open shows them after it restarts: close all its windows, or run thunar -q. "
+                        "Press Apply to save.")
+        self.check(page, "Colour the file manager", "fm_colours")
+        grid = self.grid(page)
+        self.fm_buttons = {}
+        for n, (key, label) in enumerate((("fm_background", "Background"), ("fm_sidebar", "Sidebar"),
+                                          ("fm_text", "Text"), ("fm_selection", "Selected files"))):
+            button = Gtk.ColorButton(use_alpha=False, rgba=to_rgba(self.s[key]))
+            button.connect("color-set", lambda w, key=key: self.s.__setitem__(key, to_hex(w.get_rgba())))
+            self.fm_buttons[key] = button
+            self.row(grid, n, label, button)
+        take = Gtk.Button(label="Take the theme's colours", halign=Gtk.Align.START)
+        take.connect("clicked", self.on_fm_theme)
+        page.pack_start(take, False, False, 0)
+
+        self.head(page, "Text file manager")
+        self.note(page, "A file manager that runs in the terminal and is driven by the keyboard. Install one and "
+                        "use it: Super+F then opens it in your default terminal. To go back, pick your graphical "
+                        "file manager in the Apps tab.")
+        row = Gtk.Box(spacing=8)
+        self.fm_text = Gtk.ComboBoxText()
+        row.pack_start(self.fm_text, False, False, 0)
+        self.fm_use = Gtk.Button(label="Install and use")
+        self.fm_use.connect("clicked", self.on_fm_text)
+        row.pack_start(self.fm_use, False, False, 0)
+        page.pack_start(row, False, False, 0)
+        self.fill_fm_text()
+
+    def fill_fm_text(self):
+        self.fm_text.remove_all()
+        for name, cmd, installed, installable in fm.text_state():
+            self.fm_text.append(cmd, name + ("  ✓ installed" if installed else "" if installable else "  (not available)"))
+        current = self.s["apps"].get("files", "").split()
+        if not (current and self.fm_text.set_active_id(os.path.basename(current[0]))):
+            self.fm_text.set_active(0)
+
+    def on_fm_theme(self, _button):
+        dark = lambda h, f: "#%02x%02x%02x" % tuple(round(v * f) for v in core._rgb(h))
+        picks = {"fm_background": self.s["wallpaper_color"], "fm_sidebar": dark(self.s["wallpaper_color"], 0.6),
+                 "fm_text": "#e6ede8", "fm_selection": self.s["primary"]}
+        for key, colour in picks.items():
+            self.s[key] = colour
+            self.fm_buttons[key].set_rgba(to_rgba(colour))
+        self.status.set_text("File manager colours taken from the theme. Press Apply to save.")
+
+    def on_fm_text(self, button):
+        cmd = self.fm_text.get_active_id()
+        if not cmd:
+            return
+        state = {c: (inst, able) for _n, c, inst, able in fm.text_state()}
+        installed, installable = state.get(cmd, (False, False))
+
+        def use():
+            self.s["apps"]["files"] = cmd
+            combo, entry = self.app_rows["files"]
+            was, self.loading = self.loading, True
+            if not combo.set_active_id(cmd):
+                combo.set_active_id(CUSTOM_CMD)
+            entry.set_text(cmd)
+            entry.set_sensitive(combo.get_active_id() == CUSTOM_CMD)
+            self.loading = was
+            self.on_apply(None)
+            self.status.set_text("%s is your file manager now: Super+F opens it in your terminal. "
+                                 "Back to a graphical one: Apps tab." % cmd)
+
+        if installed:
+            use()
+            return
+        if not installable:
+            self.status.set_text("%s is not in this system's package sources." % cmd)
+            return
+
+        def done(ok):
+            self.fill_fm_text()
+            if ok:
+                use()
+            else:
+                self.status.set_text("Install cancelled or failed: %s" % cmd)
+            return self.status.get_text(), not ok
+
+        self.job(button, "Installing %s" % cmd, lambda say: (say("Installing %s … (enter your password in the dialog)"
+                                                                  % cmd), core.install_packages([cmd]))[1], done)
 
     # ----- Shortcuts -----
     def page_shortcuts(self, page):

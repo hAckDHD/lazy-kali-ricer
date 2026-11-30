@@ -690,9 +690,10 @@ def defaults():
              keys_on_login=True, shortcuts=[], monitors=[], debug=False, kb_layout=detect_kb_layout(),
              bar_items={name: True for name, _ in BAR_ITEMS})
     s["apps"] = default_apps(detect_apps())
-    from . import term
+    from . import fm, term
 
     s.update(term.defaults())
+    s.update(fm.defaults())
     return s
 
 
@@ -795,7 +796,7 @@ def _lua(value, indent=1):
 
 
 def settings_lua(s):
-    from . import term
+    from . import fm, term
 
     speed = max(1, min(10, int(s["speed"])))
     border = {
@@ -806,7 +807,8 @@ def settings_lua(s):
         "speed": 130 - 12 * speed,  # deciseconds per turn; higher is slower
     }
     table = {
-        "apps": s["apps"],
+        # A text file manager (ranger, mc, ...) opens inside the default terminal.
+        "apps": dict(s["apps"], files=fm.in_terminal(s, s["apps"].get("files", ""))),
         "kb_layout": s["kb_layout"],
         "border": border,
         "rounding": int(s["rounding"]),
@@ -945,9 +947,10 @@ def apply(s):
     with open(MANIFEST, "w") as f:
         json.dump(managed, f, indent=2, sort_keys=True)
     log.append("Wrote %d config files to %s" % (len(files), CFG.replace(HOME, "~")))
-    from . import term
+    from . import fm, term
 
     log += term.apply(s)
+    log += fm.apply(s)
 
     missing = [b for b in NEEDED + (["flameshot"] if s["apps"]["screenshot"] == "flameshot" else []) if not shutil.which(b)]
     if missing:
@@ -1015,6 +1018,10 @@ def uninstall_items():
     if os.path.exists(_term.QT_SCHEME):
         items.append(dict(kind="qterminal", target=_term.QT_SCHEME, on=True,
                           label="Give QTerminal its old colour scheme back and delete %s" % short(_term.QT_SCHEME)))
+    from . import fm as _fm
+    if _fm.hooked() or os.path.exists(_fm.OURS):
+        items.append(dict(kind="fmcolours", target=_fm.OURS, on=True,
+                          label="Take the file manager colours out of %s" % short(_fm.GTK_CSS)))
     if os.path.exists(_term.XFT_BEFORE) or os.path.exists(_term.KITTY_OURS):
         items.append(dict(kind="termfont", target="", on=True,
                           label="Give Xfce Terminal / Kitty their own font back"))
@@ -1079,6 +1086,11 @@ def uninstall(items):
 
         term.remove_qterminal()
         log.append("QTerminal: old colour scheme and font back.")
+    if any(i["kind"] == "fmcolours" for i in items):
+        from . import fm
+
+        fm.remove()
+        log.append("File manager: colours removed.")
     if any(i["kind"] == "termfont" for i in items):
         from . import term
 
