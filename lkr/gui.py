@@ -265,7 +265,7 @@ class Ricer(Gtk.Window):
         kb = Gtk.Entry(text=self.s["kb_layout"], width_chars=10)
         kb.connect("changed", lambda w: self.s.__setitem__("kb_layout", w.get_text().strip() or "us"))
         self.row(g, n + 1, "Keyboard layout", kb, "XKB code: us, gb, de, us,ru …")
-        self.check(page, "Show the shortcuts list every time I log in (Super+K opens it any time)", "keys_on_login")
+        self.check(page, "Remind me at login that Super+K lists every shortcut", "keys_on_login")
 
     def fill_apps(self):
         """Scan for installed programs and refill the lists, keeping each current choice."""
@@ -312,13 +312,20 @@ class Ricer(Gtk.Window):
         self.mode.connect("changed", self.on_mode)
         auto = Gtk.Button(label="Back to automatic")
         auto.connect("clicked", self.on_auto_layout)
+        fix = Gtk.Button(label="Fix multi-monitor setup")
+        fix.set_tooltip_text("Finds every connected screen, gives each its sharpest mode at the highest refresh rate "
+                             "it can really show, lines them up side by side in their current order, and applies it. "
+                             "Works from Xfce too, before you ever log in to Hyprland.")
+        fix.connect("clicked", self.on_fix_monitors)
+        bar.pack_start(fix, False, False, 0)
         bar.pack_start(identify, False, False, 0)
         bar.pack_start(Gtk.Label(label="Mode of selected screen"), False, False, 0)
         bar.pack_start(self.mode, False, False, 0)
         bar.pack_end(auto, False, False, 0)
         page.pack_start(bar, False, False, 0)
         if not self.screens:
-            self.note(page, "No screens found: open this window inside a Hyprland session.")
+            self.note(page, "Not in a Hyprland session, so there is nothing to drag yet. "
+                            "Fix multi-monitor setup still works: it reads your screens from here.")
 
     def view(self):
         """(factor, x offset, y offset) that fits every screen into the canvas."""
@@ -414,6 +421,18 @@ class Ricer(Gtk.Window):
         w, h = (int(v) for v in m["mode"].split("@")[0].split("x"))
         m["w"], m["h"] = (round(h / m["scale"]), round(w / m["scale"])) if m["transform"] % 2 else (round(w / m["scale"]), round(h / m["scale"]))
         self.keep_screens()
+
+    def on_fix_monitors(self, _button):
+        screens = core.detect_monitors()
+        if not screens:
+            self.status.set_text("No connected screens found.")
+            return
+        self.screens, self.picked = screens, None
+        self.keep_screens()
+        self.on_apply(None)
+        self.status.set_text("Screens set: %s.\n%s" % (", ".join("%s %s" % (m["name"], m["mode"]) for m in screens),
+                             "Applied." if os.environ.get("HYPRLAND_INSTANCE_SIGNATURE")
+                             else "Saved. Hyprland uses it at your next login."))
 
     def on_auto_layout(self, _button):
         self.s["monitors"] = []

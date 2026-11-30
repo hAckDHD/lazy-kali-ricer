@@ -2,6 +2,7 @@
 import colorsys
 import configparser
 import getpass
+import glob
 import json
 import os
 import re
@@ -539,6 +540,120 @@ def live_monitors():
                             mode="%dx%d@%.2f" % (m["width"], m["height"], m["refreshRate"])))
     return screens
 
+# HDMI 2.0's ceiling (4K at 60 Hz). Linux drivers for AMD and Intel cannot use HDMI 2.1's faster
+# link, so a TV that lists 4K at 120 Hz over HDMI goes black in that mode. NVIDIA's own driver can.
+HDMI_LIMIT = 3840 * 2160 * 61
+
+
+def _best_mode(modes, name="", size=None):
+    """The sharpest mode, then the fastest at that size: "WxH@R" strings in, one out (or "").
+    size ("WxH") keeps the resolution already in use; over HDMI, modes past HDMI_LIMIT are skipped."""
+    def parts(mode):
+        dims, _, rate = mode.partition("@")
+        w, h = dims.split("x")
+        return int(w), int(h), float(rate or 0)
+    capped = name.startswith("HDMI") and not os.path.isdir("/sys/module/nvidia")
+    good = [m for m in modes if re.match(r"^\d+x\d+@[\d.]+$", m)]
+    good = [m for m in good if not capped or parts(m)[0] * parts(m)[1] * parts(m)[2] <= HDMI_LIMIT] or good
+    good = [m for m in good if m.split("@")[0] == size] or good
+    return max(good, key=lambda m: (parts(m)[0] * parts(m)[1], parts(m)[0], parts(m)[2])) if good else ""
+
+
+def _drm_screens():
+    """Connected outputs as the kernel lists them, under the names Hyprland uses: {name: edid hex}.
+    X names them differently (DisplayPort-1 is DP-2 in Hyprland, HDMI-A-0 is HDMI-A-1), so the
+    EDID is what ties the two together."""
+    found = {}
+    for path in sorted(glob.glob("/sys/class/drm/card*-*")):
+        try:
+            with open(os.path.join(path, "status")) as f:
+                if f.read().strip() != "connected":
+                    continue
+            with open(os.path.join(path, "edid"), "rb") as f:
+                edid = f.read().hex()
+        except OSError:
+            continue
+        found[os.path.basename(path).split("-", 1)[1]] = edid
+    return found
+
+
+def _x_screens():
+    """From an X session (xrandr): {edid hex: {x, y, w, h, transform, modes}} for connected outputs."""
+    out, found, cur, size = _quiet("xrandr", "--verbose"), {}, None, None
+    turn = {"normal": 0, "left": 1, "inverted": 2, "right": 3}
+    for line in out.splitlines():
+        head = re.match(r"^(\S+) (connected|disconnected)", line)
+        if head:
+            cur = None
+            if head.group(2) == "connected":
+                geo = re.search(r" (\d+)x(\d+)\+(\d+)\+(\d+) (?:\(\S+\) )?(normal|left|inverted|right)", line)
+                cur = dict(edid="", modes=[], on=bool(geo))
+                if geo:
+                    w, h, x, y, rot = geo.groups()
+                    cur.update(w=int(w), h=int(h), x=int(x), y=int(y), transform=turn[rot])
+                found[head.group(1)] = cur
+            continue
+        if cur is None:
+            continue
+        if line.strip() == "EDID:":
+            cur["reading"] = True
+        elif cur.get("reading") and re.match(r"^\t\t[0-9a-f]+$", line):
+            cur["edid"] += line.strip()
+        else:
+            cur["reading"] = False
+            mode = re.match(r"^  (\d+x\d+) \(0x[0-9a-f]+\)(.*)", line)
+            if mode:
+                size = None if "Interlace" in mode.group(2) else mode.group(1)
+            rate = re.search(r"clock\s+([\d.]+)Hz", line)
+            if rate and size and line.lstrip().startswith("v:"):
+                cur["modes"].append("%s@%.2f" % (size, float(rate.group(1))))
+    return {s["edid"]: s for s in found.values() if s["edid"]}
+
+
+def detect_monitors():
+    """Every connected screen at its sharpest mode and highest refresh rate, laid out the way it is
+    now: Hyprland's layout inside Hyprland, the X layout when run from Xfce or another X desktop,
+    otherwise left to right. The same shape as live_monitors(), ready for the Displays tab."""
+    live = live_monitors()
+    if live:
+        for m in live:
+            best = _best_mode(m["modes"], m["name"])
+            if best and best != m["mode"]:
+                w, h = (int(v) for v in best.split("@")[0].split("x"))
+                if m["transform"] % 2:
+                    w, h = h, w
+                m.update(mode=best, w=round(w / m["scale"]), h=round(h / m["scale"]))
+        screens = sorted(live, key=lambda m: (m["x"], m["y"]))
+    else:
+        xs, screens = _x_screens(), []
+        for name, edid in _drm_screens().items():
+            x = xs.pop(edid, None) or {}
+            modes = list(dict.fromkeys(x.get("modes", [])))
+            size = "%dx%d" % ((x["h"], x["w"]) if x["transform"] % 2 else (x["w"], x["h"])) if x.get("on") else None
+            best = _best_mode(modes, name, size)  # X's resolution is one this screen is known to show
+            if best:
+                w, h = (int(v) for v in best.split("@")[0].split("x"))
+            else:  # no X to ask: Hyprland picks the sharpest mode itself
+                w, h, best = 1920, 1080, "highres"
+            turn = x.get("transform", 0)
+            if turn % 2:
+                w, h = h, w
+            screens.append(dict(name=name, x=x.get("x"), y=x.get("y"), w=w, h=h, scale=1, transform=turn,
+                                modes=modes, mode=best))
+        if any(m["x"] is None for m in screens):  # X could not place them all: left to right by name
+            for m in screens:
+                m["x"], m["y"] = 0, 0
+        screens.sort(key=lambda m: (m["x"], m["y"]))
+    # Side by side in the current order, keeping each screen's height offset: with the new modes
+    # the old spots could overlap or leave a gap the mouse cannot cross.
+    edge = 0
+    for m in screens:
+        m["x"], edge = edge, edge + m["w"]
+    top = min((m["y"] for m in screens), default=0)
+    for m in screens:
+        m["y"] -= top
+    return screens
+
 
 # ---------- settings ----------
 def defaults():
@@ -766,8 +881,11 @@ def apply(s):
         "__LKR_MODULES_RIGHT__": bar_modules_right(s),
     }
     files = []  # (destination, text, mode)
-    for root, _dirs, names in os.walk(TREE):
+    for root, dirs, names in os.walk(TREE):
+        dirs[:] = [d for d in dirs if d != "__pycache__"]  # left by running a script from the repo
         for name in names:
+            if name.endswith(".pyc"):
+                continue
             src = os.path.join(root, name)
             with open(src) as f:
                 text = f.read()

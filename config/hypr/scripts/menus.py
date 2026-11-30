@@ -4,8 +4,10 @@
   menus.py clipboard   Clipboard history (cliphist); images show a thumbnail.
                        Enter copies the chosen entry back to the clipboard.
   menus.py keys        Searchable list of every keybinding and what it does.
-  menus.py keys login  The same list, shown at login when that option is on. Its first
-                       row turns the option off.
+  menus.py keys login  At login, when that option is on: a notification that Super+K opens
+                       the list. Not the list itself: wofi takes the whole keyboard, and with
+                       several screens it can open on one you are not looking at, so every
+                       key goes into a menu you cannot see.
 """
 import json
 import os
@@ -18,7 +20,6 @@ IMAGE = re.compile(r"^\[\[ binary data (.+?) (png|jpe?g|bmp|gif|webp) (\d+x\d+) 
 MODS = ((64, "SUPER"), (4, "CTRL"), (8, "ALT"), (1, "SHIFT"))
 SETTINGS = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"),
                         "lazy-kali-ricer", "settings.json")
-NO_LOGIN = "Don't show this list on next login"
 
 
 def wofi(lines, prompt, *extra):
@@ -66,11 +67,13 @@ def keys(login=False):
     if login:
         try:
             with open(SETTINGS) as f:
-                settings = json.load(f)
+                if not json.load(f).get("keys_on_login"):
+                    return
         except (OSError, ValueError):
             return
-        if not settings.get("keys_on_login"):
-            return
+        subprocess.run(["notify-send", "-a", "lazy-kali-ricer", "-t", "12000", "Keyboard shortcuts",
+                        "Super+K lists them all. Turn this note off in lazy-kali-ricer, Apps tab."])
+        return
     binds = json.loads(subprocess.run(["hyprctl", "binds", "-j"], capture_output=True, text=True).stdout)
     rows = []
     for b in binds:
@@ -79,12 +82,7 @@ def keys(login=False):
         key = {"mouse:272": "Left-drag", "mouse:273": "Right-drag"}.get(b["key"], b["key"])
         combo = " + ".join([name for bit, name in MODS if b["modmask"] & bit] + [key])
         rows.append("%-28s %s" % (combo, b["description"]))
-    if login:
-        rows.insert(0, NO_LOGIN)
-    if wofi(rows, "Keybindings", "--width", "900", "--height", "760") == NO_LOGIN:
-        settings["keys_on_login"] = False
-        with open(SETTINGS, "w") as f:
-            json.dump(settings, f, indent=2)
+    wofi(rows, "Keybindings", "--width", "900", "--height", "760")
 
 
 if __name__ == "__main__":

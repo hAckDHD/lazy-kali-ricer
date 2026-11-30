@@ -3,6 +3,9 @@
 
 # Desktop
 hyprland
+# Hyprland's own dialogs (app-not-responding, permissions, first-run); without it Hyprland
+# warns that hyprland-guiutils is missing.
+hyprland-guiutils
 hyprlock
 waybar
 mako-notifier

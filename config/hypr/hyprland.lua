@@ -125,7 +125,7 @@ hl.on("hyprland.start", function()
     if is_laptop then hl.exec_cmd("hypridle") end
     -- Wallpaper, clipboard watchers and (when enabled) the debug log mirror, from settings.lua.
     for _, cmd in ipairs(S.autostart) do hl.exec_cmd(cmd) end
-    -- Shortcut list at login; the script shows nothing once that option is turned off.
+    -- A note at login that Super+K lists the shortcuts (only a notification: it never takes the keyboard).
     hl.exec_cmd(menus .. " keys login")
 end)
 

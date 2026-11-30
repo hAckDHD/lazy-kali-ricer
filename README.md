@@ -15,7 +15,7 @@ options, press **Apply**. No config files to edit.
 - **Your wallpaper.** One image, a plain colour, or a folder that rotates on a timer or a key.
 - **Adapts to the machine.** Laptop or desktop, AMD or Intel CPU, AMD, NVIDIA or Intel graphics.
 - **Safe to try.** Existing configs are backed up before anything is written.
-- **Shortcut list.** Opens at login until you tell it not to; Super+K any time.
+- **Shortcut list.** Super+K any time; a short reminder at login until you turn it off.
 
 It sets up Hyprland (Lua config), Waybar, wofi, mako, hyprlock and, on laptops, hypridle.
 
@@ -89,8 +89,8 @@ dialog, also when you started it from a terminal.
 
 | Tab | What you choose |
 |-----|-----------------|
-| **Apps** | Terminal, browser, file manager, music, calculator, task manager. The lists show what is installed on your system (Flatpaks included); "Rediscover installed programs" rescans after you install something. You can type a custom command or pick None. Also the screenshot tool (Flameshot or grim + slurp), keyboard layout, and whether the shortcut list opens at login. |
-| **Displays** | Drag your screens into place; they snap together. Pick a resolution per screen. Identify shows each screen's number on the screen itself. |
+| **Apps** | Terminal, browser, file manager, music, calculator, task manager. The lists show what is installed on your system (Flatpaks included); "Rediscover installed programs" rescans after you install something. You can type a custom command or pick None. Also the screenshot tool (Flameshot or grim + slurp), keyboard layout, and whether a login reminder points to the shortcut list. |
+| **Displays** | Drag your screens into place; they snap together. Pick a resolution per screen. Identify shows each screen's number on the screen itself. **Fix multi-monitor setup** finds every connected screen, gives each its sharpest mode at the highest refresh rate it can really show, lines them up in their current order and applies it; it works from Xfce too, before your first Hyprland login (or run `lazy-kali-ricer fix-monitors`). |
 | **Shortcuts** | Your own keyboard shortcuts: press the keys, type the command. They join the Super+K list. |
 | **Get apps** | Common programs with their icons, grouped by job: terminals, browsers, file managers, code editors, notes, screenshots and recording, chat, everyday apps, wordlists. Tick, install, and they appear in the Apps tab. See [What Get apps installs](#what-get-apps-installs). |
 | **Browsers & tools** | Your kit: tool list, your own scripts, and extensions and bookmarks for Brave, Chromium, Chrome and Firefox. Build it from this system, keep it on GitHub, put it back after a reinstall. See [Your kit](#your-kit). Also sets up Burp Suite and FoxyProxy on a proxy port you pick: see [Burp Suite and FoxyProxy](#burp-suite-and-foxyproxy). |
@@ -474,8 +474,8 @@ lines. Your home path, user name and host name are replaced. Read it before you 
 
 ## Keys
 
-**Super+K** lists every keybinding. The list also opens at each login; choose
-"Don't show this list on next login" at its top, or untick the box in the Apps tab. The main ones:
+**Super+K** lists every keybinding. A notification at login reminds you; untick the box in the
+Apps tab to stop it. The main ones:
 
 | Keys | Action |
 |------|--------|
@@ -516,7 +516,7 @@ lines. Your home path, user name and host name are replaced. Read it before you 
 | `~/.config/hypr/settings.lua` | The same choices, as read by `hyprland.lua` |
 | `~/.config/hypr/local.lua` | Optional, yours. Loaded last; Apply and Uninstall never touch it. |
 
-Monitors are placed automatically until you arrange them in the Displays tab. For extra
+Monitors are placed automatically until you arrange them in the Displays tab, or press Fix multi-monitor setup there. For extra
 keybinds, window rules or anything else the GUI does not cover, create
 `~/.config/hypr/local.lua`; it is plain Hyprland Lua.
 
