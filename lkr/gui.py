@@ -777,6 +777,23 @@ class Ricer(Gtk.Window):
         self.find_scroll.add(self.find_list)
         page.pack_start(self.find_scroll, False, False, 0)
 
+        self.head(page, "Cloned repositories")
+        self.note(page, "\"Scan this machine\" lists every git checkout under your home folder, and where each was "
+                        "cloned from, into the kit's clones.txt (it travels to GitHub with the rest of the kit). "
+                        "After a reinstall, \"Restore clones\" clones each one back to the same place. "
+                        "Anything already there is left alone unless you say otherwise.")
+        self.clones_note = Gtk.Label(xalign=0, wrap=True)
+        self.clones_note.get_style_context().add_class("dim-label")
+        page.pack_start(self.clones_note, False, False, 0)
+        row = Gtk.Box(spacing=8)
+        scan = Gtk.Button(label="Scan this machine")
+        scan.connect("clicked", self.on_kit_scan_clones)
+        self.clones_button = Gtk.Button(label="Restore clones")
+        self.clones_button.connect("clicked", self.on_kit_restore_clones)
+        row.pack_start(scan, False, False, 0)
+        row.pack_start(self.clones_button, False, False, 0)
+        page.pack_start(row, False, False, 0)
+
         self.head(page, "Browsers")
         self.note(page, "Extensions, bookmarks and the Burp setup go to the ticked browsers. Brave and Chromium are in "
                         "the Get apps tab. Tor Browser is not covered here.")
@@ -862,6 +879,13 @@ class Ricer(Gtk.Window):
             self.tools_note.set_text("No tools.txt in %s yet: \"Add sample files\" puts a template there, or Build makes one. "
                                      "%s/tools: %d of your own files." % (short, short, kit.count_scripts(folder)))
         self.tools_button.set_sensitive(any(tools.values()) or kit.count_scripts(folder) > 0)
+        clones = kit.count_clones(folder)
+        self.clones_note.set_text(
+            "%s/clones.txt: %d git %s. \"Restore clones\" clones each back to its path under ~; you are asked "
+            "before anything already there is touched." % (short, clones, "repository" if clones == 1 else "repositories")
+            if clones else
+            "No clones.txt yet. \"Scan this machine\" records every git checkout under ~ so you can restore them later.")
+        self.clones_button.set_sensitive(clones > 0)
         for child in self.ext_flow.get_children():
             self.ext_flow.remove(child)
         # Ticked: what the browsers are told to install now, plus what your kit says you want.
@@ -999,6 +1023,56 @@ class Ricer(Gtk.Window):
             return "\n".join(log), False
 
         self.job(button, "Installing your tools", lambda say: kit.install_tools(folder, say), done)
+
+    def on_kit_scan_clones(self, button):
+        folder = kit.kit_dir(self.s)
+
+        def work(say):
+            rows = kit.scan_clones(lambda text: say(text))
+            kit.save_clones(folder, rows)
+            return rows
+
+        def done(rows):
+            self.use_kit(folder)
+            return ("Found %d git %s under ~, written to %s/clones.txt."
+                    % (len(rows), "repository" if len(rows) == 1 else "repositories",
+                       folder.replace(core.HOME, "~")), False)
+
+        self.job(button, "Scanning for git clones", work, done)
+
+    def on_kit_restore_clones(self, button):
+        folder = kit.kit_dir(self.s)
+
+        def decide(rel, url, kind):
+            return self.from_thread(self.ask_clone, rel, url, kind)
+
+        def done(log):
+            self.use_kit(folder)
+            self.status.set_text("\n".join(log[-4:]))
+            return "\n".join(log), False
+
+        self.job(button, "Restoring clones", lambda say: kit.restore_clones(folder, decide, say), done)
+
+    def ask_clone(self, rel, url, kind):
+        """A path from clones.txt is already taken: "skip", "pull" or "overwrite"."""
+        ask = Gtk.Dialog(title="Already there", transient_for=self, modal=True)
+        ask.add_button("Skip", 1)
+        if kind == "repo":
+            ask.add_button("Update (pull)", 2)
+        ask.add_button("Overwrite", 3)
+        ask.set_default_response(1)
+        box = ask.get_content_area()
+        box.set_spacing(6)
+        box.set_border_width(14)
+        there = ("A git checkout is already at ~/%s." if kind == "repo"
+                 else "~/%s already exists and is not a git checkout.") % rel
+        label = Gtk.Label(xalign=0, wrap=True)
+        label.set_text("%s\nIt was cloned from %s.\n\nOverwrite deletes what is there, then clones again." % (there, url))
+        box.add(label)
+        ask.show_all()
+        answer = ask.run()
+        ask.destroy()
+        return {1: "skip", 2: "pull", 3: "overwrite"}.get(answer, "skip")
 
     def on_kit_build(self, _button):
         folder = kit.kit_dir(self.s)
