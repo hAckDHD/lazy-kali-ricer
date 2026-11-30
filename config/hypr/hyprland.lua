@@ -202,6 +202,18 @@ hl.window_rule({
     center = true,
 })
 
+-- Opacity of the default terminal, from the Terminal tab. QTerminal makes only its background
+-- see-through itself (no rule here); any other terminal fades as a whole window.
+local T = S.terminal or {}
+if (T.class or "") ~= "" and (T.opacity or 1) < 1 then
+    hl.window_rule({
+        name  = "terminal-opacity",
+        match = { class = "^" .. T.class .. "$" },
+
+        opacity = string.format("%.2f %.2f", T.opacity, T.opacity),
+    })
+end
+
 -- Bar drop-down panels (scripts/panel.py: network, bluetooth): float under the bar's right end.
 hl.window_rule({
     name  = "rice-panel",

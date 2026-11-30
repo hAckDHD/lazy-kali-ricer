@@ -1814,6 +1814,7 @@ class Ricer(Gtk.Window):
         page.pack_start(flow, False, False, 0)
 
         self.head(page, "Terminal colours")
+        self.note(page, "Background and opacity go to your default terminal (Apps tab), whichever it is.")
         box = Gtk.Box(spacing=8)
         paper = Gtk.ColorButton(use_alpha=False, rgba=to_rgba(self.s["term_background"]))
         paper.connect("color-set", lambda w: (self.s.__setitem__("term_background", to_hex(w.get_rgba())), self.show_banner()))
@@ -1822,6 +1823,15 @@ class Ricer(Gtk.Window):
         recolour.connect("toggled", lambda w: (self.s.__setitem__("term_colours", w.get_active()), self.show_banner()))
         box.pack_start(Gtk.Label(label="Background"), False, False, 0)
         box.pack_start(paper, False, False, 0)
+        box.pack_start(Gtk.Label(label="Opacity"), False, False, 0)
+        see = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 30, 100, 5)
+        see.set_value(round(float(self.s["term_opacity"]) * 100))
+        see.set_size_request(160, -1)
+        see.set_value_pos(Gtk.PositionType.RIGHT)
+        see.set_tooltip_text("100 is solid. Lower lets the wallpaper show through: in QTerminal only the "
+                             "background, in other terminals the whole window.")
+        see.connect("value-changed", lambda w: self.s.__setitem__("term_opacity", round(w.get_value()) / 100))
+        box.pack_start(see, False, False, 0)
         box.pack_start(recolour, False, False, 0)
         page.pack_start(box, False, False, 0)
 

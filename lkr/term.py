@@ -30,7 +30,7 @@ def defaults():
     return dict(term_banner=False, term_art="pentagram", term_picture="", term_picture_width=36,
                 term_facts=["title", "os", "kernel", "uptime", "shell", "terminal", "memory", "disk", "colours"],
                 term_theme_colours=True, term_primary=theme["primary"], term_accent=theme["accent"],
-                term_colours=False, term_background="#000000")
+                term_colours=False, term_background="#000000", term_opacity=1.0)
 
 
 def colours(s):
@@ -303,47 +303,79 @@ def init_sh(s):
     """What a new terminal runs: set its colours, show the banner."""
     lines = ["# Written by lazy-kali-ricer (Terminal tab). Read by bash and zsh when a terminal opens.",
              "[ -t 1 ] || return 0"]
-    if s["term_colours"]:  # OSC 10, 11, 12: text, background, cursor
-        lines.append("printf '\\033]10;%s\\007\\033]11;%s\\007\\033]12;%s\\007'" % (colours(s)[0], s["term_background"], colours(s)[1]))
+    # OSC 11 sets the background, 10 and 12 text and cursor. Not on the Linux text console, which
+    # would print them. QTerminal ignores them (it has its own scheme, above).
+    codes = "\\033]11;%s\\007" % s["term_background"]
+    if s["term_colours"]:
+        codes = "\\033]10;%s\\007%s\\033]12;%s\\007" % (colours(s)[0], codes, colours(s)[1])
+    lines.append('[ "$TERM" = linux ] || printf \'%s\'' % codes)
     if s["term_banner"]:
         lines.append('LKR_SHELL="${ZSH_VERSION:+zsh $ZSH_VERSION}${BASH_VERSION:+bash ${BASH_VERSION%%%%[(]*}}" "%s"'
                      % os.path.join(DIR, "fetch").replace(core.HOME, "$HOME"))
     return "\n".join(lines) + "\n"
 
 
-# QTerminal (Kali's terminal) ignores the colour codes init.sh sends, so it gets a colour scheme of
-# its own: Kali-Dark with the Terminal tab's background (and text colour, when that box is ticked).
+# How the Terminal tab's background and opacity reach the default terminal (Apps tab):
+#  - QTerminal (Kali's) ignores the colour codes init.sh sends, so it gets a colour scheme of its own
+#    (Kali-Dark with our background) and its own TerminalTransparency setting, which keeps text sharp.
+#  - Every other terminal gets the background from init.sh (OSC 11, which they all understand) and
+#    the opacity from a Hyprland window rule on its window class (settings.lua, hyprland.lua).
 QT_INI = os.path.join(core.CFG, "qterminal.org", "qterminal.ini")
 QT_SCHEME_NAME = "lazy-kali-ricer"
 QT_SCHEME = os.path.join(core.HOME, ".local", "share", "qterminal", "color-schemes", QT_SCHEME_NAME + ".colorscheme")
 QT_BASE = "/usr/share/qtermwidget6/color-schemes/Kali-Dark.colorscheme"
-QT_BEFORE = os.path.join(core.OWN, "qterminal-scheme-before")  # the scheme it had, for Uninstall
+QT_BEFORE = os.path.join(core.OWN, "qterminal-scheme-before")  # its own settings before ours, for Uninstall
+QT_KEYS = ("colorScheme", "TerminalTransparency")
+# Window class Hyprland sees, for terminals whose class is not their command name.
+CLASSES = {"alacritty": "Alacritty", "konsole": "org.kde.konsole", "gnome-terminal": "org.gnome.Terminal",
+           "tilix": "com.gexperts.Tilix", "wezterm": "org.wezfurlong.wezterm", "xterm": "XTerm",
+           "ghostty": "com.mitchellh.ghostty", "kgx": "org.gnome.Console"}
 
 
-def _qt_scheme_name(name=None):
-    """QTerminal's colorScheme setting; with name, set it (in place, keeping every other line)."""
+def terminal_command(s):
+    """The default terminal's program name (Apps tab), e.g. "qterminal"; "" when none is set."""
+    cmd = (s.get("apps") or {}).get("terminal", "").split()
+    return os.path.basename(cmd[0]) if cmd else ""
+
+
+def window_class(s):
+    """The default terminal's window class, for the Hyprland opacity rule ("" for QTerminal: it does its own)."""
+    name = terminal_command(s)
+    return "" if name in ("", "qterminal") else CLASSES.get(name, name)
+
+
+def _qt_get(key):
+    try:
+        with open(QT_INI) as f:
+            found = re.search(r"^%s=(.*)$" % key, f.read(), re.M)
+    except OSError:
+        return None
+    return found.group(1).strip() if found else None
+
+
+def _qt_set(values):
+    """Set keys in QTerminal's [General] section, in place, keeping every other line."""
     try:
         with open(QT_INI) as f:
             text = f.read()
     except OSError:
         text = "[General]\n"
-    found = re.search(r"^colorScheme=(.*)$", text, re.M)
-    if name is None:
-        return found.group(1).strip() if found else ""
-    line = "colorScheme=%s" % name
-    if found:
-        text = text[:found.start()] + line + text[found.end():]
-    elif re.search(r"^\[General\]$", text, re.M):
-        text = re.sub(r"^\[General\]$", "[General]\n" + line, text, count=1, flags=re.M)
-    else:
-        text = "[General]\n%s\n%s" % (line, text)
+    for key, value in values.items():
+        line = "%s=%s" % (key, value)
+        found = re.search(r"^%s=.*$" % key, text, re.M)
+        if found:
+            text = text[:found.start()] + line + text[found.end():]
+        elif re.search(r"^\[General\]$", text, re.M):
+            text = re.sub(r"^\[General\]$", "[General]\n" + line.replace("\\", "\\\\"), text, count=1, flags=re.M)
+        else:
+            text = "[General]\n%s\n%s" % (line, text)
     os.makedirs(os.path.dirname(QT_INI), exist_ok=True)
     with open(QT_INI, "w") as f:
         f.write(text)
 
 
 def qterminal_scheme(s):
-    """The colour scheme text: Kali-Dark, opaque, with our background (and text colour when ticked)."""
+    """The colour scheme text: Kali-Dark, with our background (and text colour when ticked)."""
     try:
         with open(QT_BASE) as f:
             base = f.read()
@@ -362,52 +394,58 @@ def qterminal_scheme(s):
             line = "Color=" + swap[section]
         elif section == "General" and line.startswith("Description="):
             line = "Description=lazy-kali-ricer"
-        elif section == "General" and line.startswith("Opacity="):
-            line = "Opacity=1"  # Kali-Dark is see-through, which turns black into the wallpaper's colour
         out.append(line)
     return "\n".join(out) + "\n"
 
 
 def apply_qterminal(s):
-    """Write our QTerminal scheme and select it. Returns log lines."""
-    if not shutil.which("qterminal"):
+    """QTerminal as the default terminal: write our scheme, select it, set its transparency.
+    Another default terminal: give QTerminal its own settings back. Returns log lines."""
+    if terminal_command(s) != "qterminal" or not shutil.which("qterminal"):
+        remove_qterminal()
         return []
     os.makedirs(os.path.dirname(QT_SCHEME), exist_ok=True)
     with open(QT_SCHEME, "w") as f:
         f.write(qterminal_scheme(s))
-    now = _qt_scheme_name()
-    if now == QT_SCHEME_NAME:
-        return []
     if not os.path.exists(QT_BEFORE):
         os.makedirs(core.OWN, exist_ok=True)
         with open(QT_BEFORE, "w") as f:
-            f.write(now or "Kali-Dark")
-    _qt_scheme_name(QT_SCHEME_NAME)
-    return ["Terminal: QTerminal uses the lazy-kali-ricer colours (background %s). Close every QTerminal window "
-            "first, or it puts its old scheme back when it quits." % s["term_background"]]
+            json.dump({key: _qt_get(key) for key in QT_KEYS}, f)
+    want = {"colorScheme": QT_SCHEME_NAME, "TerminalTransparency": str(round((1 - s["term_opacity"]) * 100))}
+    if all(_qt_get(k) == v for k, v in want.items()):
+        return []
+    _qt_set(want)
+    return ["Terminal: QTerminal background %s, opacity %d%%. Open a new QTerminal window to see it."
+            % (s["term_background"], round(s["term_opacity"] * 100))]
 
 
 def remove_qterminal():
-    """Undo apply_qterminal(): the old scheme back, our scheme file gone."""
-    if _qt_scheme_name() == QT_SCHEME_NAME:
+    """Undo apply_qterminal(): QTerminal's own settings back, our scheme file gone."""
+    if os.path.exists(QT_BEFORE):
         try:
             with open(QT_BEFORE) as f:
-                before = f.read().strip() or "Kali-Dark"
-        except OSError:
-            before = "Kali-Dark"
-        _qt_scheme_name(before)
+                before = json.load(f)
+        except ValueError:  # written by an older version: just the scheme name
+            with open(QT_BEFORE) as f:
+                before = {"colorScheme": f.read().strip()}
+        if _qt_get("colorScheme") == QT_SCHEME_NAME:
+            _qt_set({k: v for k, v in before.items() if v is not None} or {"colorScheme": "Kali-Dark"})
+    elif _qt_get("colorScheme") == QT_SCHEME_NAME:
+        _qt_set({"colorScheme": "Kali-Dark"})
     for path in (QT_SCHEME, QT_BEFORE):
         if os.path.exists(path):
             os.remove(path)
 
 
 def apply(s):
-    """Write the banner files and hook the shell, or unhook it when banner and colours are both off.
-    QTerminal always gets its scheme (the background applies whether or not the box is ticked).
+    """Write the banner files and hook the shell, or unhook it when nothing needs it (no banner, and
+    QTerminal, which takes its colours from its scheme, is the default terminal). The background and
+    opacity reach the default terminal whether or not the colour box is ticked.
     Returns log lines."""
     short = lambda p: p.replace(core.HOME, "~")
     qt = apply_qterminal(s)
-    if not (s["term_banner"] or s["term_colours"]):
+    needs_codes = s["term_colours"] or terminal_command(s) not in ("", "qterminal")  # background via OSC 11
+    if not (s["term_banner"] or needs_codes):
         shutil.rmtree(DIR, ignore_errors=True)
         return qt + ["Terminal: removed the lines from %s" % short(p) for p in hook(False)]
     log = qt

@@ -773,6 +773,8 @@ def _lua(value, indent=1):
 
 
 def settings_lua(s):
+    from . import term
+
     speed = max(1, min(10, int(s["speed"])))
     border = {
         "size": int(s["border_size"]),
@@ -796,6 +798,8 @@ def settings_lua(s):
         "shortcuts": [{"keys": sc["keys"], "cmd": sc["cmd"], "desc": sc.get("desc") or sc["cmd"]}
                       for sc in s["shortcuts"] if sc.get("keys") and sc.get("cmd")],
         "autostart": wallpaper_cmds(s) + clipboard_cmds(s) + debug_cmds(s),
+        # Opacity of the default terminal (Terminal tab), as a window rule; empty class: QTerminal does its own.
+        "terminal": {"class": term.window_class(s), "opacity": round(float(s["term_opacity"]), 2)},
     }
     return "-- Written by lazy-kali-ricer. Change these in the GUI (or here, then `hyprctl reload`).\nreturn %s\n" % _lua(table)
 

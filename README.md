@@ -358,8 +358,11 @@ starting other programs (about 20 ms). Works in bash and zsh, in any terminal wi
   Transparent parts stay empty. Small, simple pictures (logos, icons) work best.
 - **Facts**: user@host, system, kernel, uptime, packages, shell, terminal, processor, memory, disk,
   local IP, VPN IP (tun/wg), colour blocks. Tick the ones you want.
-- **Terminal background**: black unless you pick another colour. QTerminal (Kali's terminal) gets a
-  `lazy-kali-ricer` colour scheme for it: Kali-Dark, opaque, with your background.
+- **Terminal background and opacity**: for your default terminal (Apps tab), whichever it is. Black
+  and solid unless you change them. QTerminal (Kali's terminal) gets a `lazy-kali-ricer` colour
+  scheme with your background, and its own transparency setting, so only the background turns
+  see-through. Other terminals get the background when they open and the opacity as a Hyprland
+  window rule, which fades the whole window.
 - **Terminal colours** (optional): text in the primary colour and cursor in the accent colour, set
   when the terminal opens (QTerminal: in its scheme).
 
