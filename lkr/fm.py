@@ -5,9 +5,12 @@ Colours: a stylesheet scoped to the file manager's own windows (Thunar's are `wi
 Text file managers run inside the default terminal: settings.lua gets "<terminal> -e ranger" for the
 file manager key, since the program alone would have no window to show in.
 """
+import json
 import os
 import re
 import shutil
+import subprocess
+import time
 
 from . import core
 
@@ -87,14 +90,42 @@ def apply(s):
     with open(OURS, "w") as f:
         f.write(css(s))
     _hook(True)
-    return ["File manager: colours written. A file manager that is already open shows them once it restarts "
-            "(close all its windows, or run `thunar -q`)."]
+    if thunar_windows():
+        return ["File manager: colours written. Thunar is open and shows them after a restart: press "
+                "Restart Thunar in the File manager tab (or run `thunar -q`)."]
+    return ["File manager: colours written. Thunar shows them the next time it opens."]
 
 
 def remove():
     _hook(False)
     if os.path.exists(OURS):
         os.remove(OURS)
+
+
+def thunar_windows():
+    """Titles of Thunar's open windows (from Hyprland); [] when it has none or Hyprland is not running."""
+    try:
+        clients = json.loads(subprocess.run(["hyprctl", "clients", "-j"], capture_output=True, text=True,
+                                            timeout=10).stdout or "[]")
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        return []
+    return [c.get("title", "") for c in clients if c.get("class", "").lower() == "thunar"]
+
+
+def restart_thunar():
+    """Quit Thunar and open a fresh window, so it reads the new colours (GTK reads gtk.css only at start).
+    Refuses while it copies or moves files. Returns (done, message)."""
+    titles = thunar_windows()
+    if any("File Operation Progress" in t or "Transfer" in t for t in titles):
+        return False, "Thunar is copying or moving files. Restart it once that has finished."
+    subprocess.run(["thunar", "-q"], capture_output=True, timeout=15)
+    for _ in range(30):  # wait for the old instance to go, or the new window joins it
+        if subprocess.run(["pgrep", "-x", "thunar"], capture_output=True).returncode != 0:
+            break
+        time.sleep(0.1)
+    subprocess.Popen(["thunar"], start_new_session=True, stdin=subprocess.DEVNULL,
+                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    return True, "Thunar restarted with the new colours."
 
 
 def is_text(cmd):

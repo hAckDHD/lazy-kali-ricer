@@ -461,9 +461,8 @@ class Ricer(Gtk.Window):
     # ----- File manager -----
     def page_fm(self, page):
         self.head(page, "Colours")
-        self.note(page, "Colours for Thunar (and Nemo) only: other apps keep the GTK theme. A file manager that is "
-                        "already open shows them after it restarts: close all its windows, or run thunar -q. "
-                        "Press Apply to save.")
+        self.note(page, "Colours for Thunar (and Nemo) only: other apps keep the GTK theme. Press Apply to save, "
+                        "then Restart Thunar if it is open: it reads its colours only when it starts.")
         self.check(page, "Colour the file manager", "fm_colours")
         grid = self.grid(page)
         self.fm_buttons = {}
@@ -473,9 +472,16 @@ class Ricer(Gtk.Window):
             button.connect("color-set", lambda w, key=key: self.s.__setitem__(key, to_hex(w.get_rgba())))
             self.fm_buttons[key] = button
             self.row(grid, n, label, button)
-        take = Gtk.Button(label="Take the theme's colours", halign=Gtk.Align.START)
+        row = Gtk.Box(spacing=8)
+        take = Gtk.Button(label="Take the theme's colours")
         take.connect("clicked", self.on_fm_theme)
-        page.pack_start(take, False, False, 0)
+        again = Gtk.Button(label="Restart Thunar")
+        again.set_tooltip_text("GTK reads the colours only when Thunar starts. This closes its windows and opens a "
+                               "fresh one. It waits if Thunar is copying or moving files.")
+        again.connect("clicked", self.on_fm_restart)
+        row.pack_start(take, False, False, 0)
+        row.pack_start(again, False, False, 0)
+        page.pack_start(row, False, False, 0)
 
         self.head(page, "Text file manager")
         self.note(page, "A file manager that runs in the terminal and is driven by the keyboard. Install one and "
@@ -497,6 +503,10 @@ class Ricer(Gtk.Window):
         current = self.s["apps"].get("files", "").split()
         if not (current and self.fm_text.set_active_id(os.path.basename(current[0]))):
             self.fm_text.set_active(0)
+
+    def on_fm_restart(self, _button):
+        done, message = fm.restart_thunar()
+        self.status.set_text(message)
 
     def on_fm_theme(self, _button):
         dark = lambda h, f: "#%02x%02x%02x" % tuple(round(v * f) for v in core._rgb(h))
