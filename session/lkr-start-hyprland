@@ -1,0 +1,16 @@
+#!/bin/sh
+# lazy-kali-ricer: start Hyprland once this login is the active session on its seat.
+# Installed to /usr/local/bin by install.sh, run by the "Hyprland (lazy-kali-ricer)" login entry.
+#
+# LightDM starts a Wayland session before it switches the screen over to it. Hyprland that
+# starts in that moment waits for the session to become active, and while it waits the
+# keyboard and mouse are announced before it is listening: they never reach it, and the
+# desktop runs with no input at all. Waiting here first avoids that.
+session="${XDG_SESSION_ID:-auto}"
+i=0
+while [ "$i" -lt 150 ]; do   # up to 15 s, then start anyway
+    [ "$(loginctl show-session "$session" -p Active --value 2>/dev/null)" = yes ] && break
+    sleep 0.1
+    i=$((i + 1))
+done
+exec /usr/bin/start-hyprland "$@"

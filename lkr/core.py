@@ -26,6 +26,8 @@ PACKAGES = os.path.join(OWN, "installed-packages")  # packages install.sh added,
 COMMAND = os.path.join(HOME, ".local", "bin", "lazy-kali-ricer")
 CACHE = os.path.join(HOME, ".cache", "lazy-kali-ricer")
 DEBUG_LOG = os.path.join(CACHE, "hyprland.log")
+# The login entry install.sh adds (see session/): root-owned, so Uninstall removes them with a password.
+SESSION_FILES = ["/usr/share/wayland-sessions/lkr-hyprland.desktop", "/usr/local/bin/lkr-start-hyprland"]
 THUMBS = os.path.join(HOME, ".cache", "cliphist-thumbs")
 
 EFFECTS = {
@@ -982,6 +984,10 @@ def uninstall_items():
         items.append(dict(kind="path", target=COMMAND, label="Delete the command %s" % short(COMMAND), on=True))
     if os.path.isdir(CACHE):
         items.append(dict(kind="path", target=CACHE, label="Delete debug logs and reports in %s" % short(CACHE), on=True))
+    for path in SESSION_FILES:
+        if os.path.exists(path):
+            items.append(dict(kind="rootfile", target=path, on=True,
+                              label="Remove the \"Hyprland (lazy-kali-ricer)\" login entry file %s" % path))
     if os.path.isdir(OWN):
         items.append(dict(kind="path", target=OWN, label="Delete saved settings and themes in %s" % short(OWN), on=True))
     for key, (name, _url, _icon) in WEBAPPS.items():
@@ -1032,6 +1038,10 @@ def uninstall(items):
     if policies:
         ok = _root("rm -f %s" % shlex.join(policies))
         log.append(("Removed browser policy files: %s" if ok else "Browser policy files NOT removed (cancelled or failed): %s") % " ".join(policies))
+    rootfiles = [i["target"] for i in items if i["kind"] == "rootfile"]
+    if rootfiles:
+        ok = _root("rm -f %s" % shlex.join(rootfiles))
+        log.append(("Removed the login entry: %s" if ok else "Login entry NOT removed (cancelled or failed): %s") % " ".join(rootfiles))
     if any(i["kind"] == "firefox" for i in items):
         from . import firefox
 

@@ -70,6 +70,11 @@ cd lazy-kali-ricer
 `~/.local/bin`, and opens the GUI. Nothing in `~/.config` changes until you press Apply.
 Any config file that was already there is moved to `<name>.bak-<timestamp>` first.
 
+At the login screen, pick **Hyprland (lazy-kali-ricer)** from the session menu (once; it is
+remembered). `install.sh` adds that entry. It starts Hyprland only after the login screen has handed
+the session over: LightDM starts the stock **Hyprland** entry a moment too early, and Hyprland
+then runs with no keyboard or mouse.
+
 The packages are listed in [`packages.txt`](packages.txt). Besides the desktop they cover screen
 sharing (the Hyprland portal and PipeWire, for Discord, browsers and OBS) and fonts for every
 script and emoji (Noto), so chat apps show text instead of empty boxes. Installed with an older
@@ -471,6 +476,11 @@ Nothing is removed until you confirm. Packages that were already on your system 
 
 The report holds versions, your settings, Hyprland config errors and the last 300 log
 lines. Your home path, user name and host name are replaced. Read it before you share it.
+
+Every Hyprland login also saves its log, input devices and session details to
+`~/.cache/lazy-kali-ricer/last-login.txt` 20 seconds in, so they survive a power-off; the report
+includes it. If no keyboard or mouse reached Hyprland by then, it logs you out to the login screen
+instead of leaving you stuck.
 
 ## Keys
 

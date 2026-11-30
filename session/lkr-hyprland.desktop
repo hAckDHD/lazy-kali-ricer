@@ -1,0 +1,6 @@
+[Desktop Entry]
+Name=Hyprland (lazy-kali-ricer)
+Comment=Hyprland, started once the login screen has handed over (keyboard and mouse work)
+Exec=/usr/local/bin/lkr-start-hyprland
+Type=Application
+DesktopNames=Hyprland

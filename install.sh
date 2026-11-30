@@ -26,6 +26,13 @@ else
     say "apt not found. Install these yourself, then re-run: $PKGS"
 fi
 
+# Login entry "Hyprland (lazy-kali-ricer)": starts Hyprland only once the login screen has handed
+# the session over. Started earlier (as LightDM does with the stock entry), Hyprland misses the
+# keyboard and mouse. See session/lkr-start-hyprland.
+say "Adding the \"Hyprland (lazy-kali-ricer)\" login entry…"
+sudo install -D -m 755 "$REPO/session/lkr-start-hyprland" /usr/local/bin/lkr-start-hyprland
+sudo install -D -m 644 "$REPO/session/lkr-hyprland.desktop" /usr/share/wayland-sessions/lkr-hyprland.desktop
+
 mkdir -p "$HOME/.local/bin"
 ln -sf "$REPO/lazy-kali-ricer" "$HOME/.local/bin/lazy-kali-ricer"
 say "Command added: ~/.local/bin/lazy-kali-ricer"
