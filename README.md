@@ -67,7 +67,7 @@ cd lazy-kali-ricer
 ```
 
 `install.sh` installs the packages with apt (git included), adds the `lazy-kali-ricer` command to
-`~/.local/bin`, and opens the GUI. Nothing in `~/.config` changes until you press Apply.
+`~/.local/bin` and an app menu entry (Super+Space, type "ricer"), and opens the GUI. Nothing in `~/.config` changes until you press Apply.
 Any config file that was already there is moved to `<name>.bak-<timestamp>` first.
 
 At the login screen, pick **Hyprland (lazy-kali-ricer)** from the session menu (once; it is

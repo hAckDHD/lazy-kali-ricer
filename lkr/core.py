@@ -27,6 +27,7 @@ COMMAND = os.path.join(HOME, ".local", "bin", "lazy-kali-ricer")
 CACHE = os.path.join(HOME, ".cache", "lazy-kali-ricer")
 DEBUG_LOG = os.path.join(CACHE, "hyprland.log")
 # The login entry install.sh adds (see session/): root-owned, so Uninstall removes them with a password.
+MENU_ENTRY = os.path.join(HOME, ".local", "share", "applications", "lazy-kali-ricer.desktop")  # from install.sh
 SESSION_FILES = ["/usr/share/wayland-sessions/lkr-hyprland.desktop", "/usr/local/bin/lkr-start-hyprland"]
 THUMBS = os.path.join(HOME, ".cache", "cliphist-thumbs")
 
@@ -984,6 +985,8 @@ def uninstall_items():
         items.append(dict(kind="path", target=COMMAND, label="Delete the command %s" % short(COMMAND), on=True))
     if os.path.isdir(CACHE):
         items.append(dict(kind="path", target=CACHE, label="Delete debug logs and reports in %s" % short(CACHE), on=True))
+    if os.path.isfile(MENU_ENTRY):
+        items.append(dict(kind="path", target=MENU_ENTRY, label="Delete the app menu entry %s" % short(MENU_ENTRY), on=True))
     for path in SESSION_FILES:
         if os.path.exists(path):
             items.append(dict(kind="rootfile", target=path, on=True,

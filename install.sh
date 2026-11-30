@@ -36,6 +36,24 @@ sudo install -D -m 644 "$REPO/session/lkr-hyprland.desktop" /usr/share/wayland-s
 mkdir -p "$HOME/.local/bin"
 ln -sf "$REPO/lazy-kali-ricer" "$HOME/.local/bin/lazy-kali-ricer"
 say "Command added: ~/.local/bin/lazy-kali-ricer"
+
+# App menu entry, so the launcher (Super+Space) and other desktops' menus find it.
+APPS="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
+mkdir -p "$APPS"
+cat > "$APPS/lazy-kali-ricer.desktop" <<EOF
+[Desktop Entry]
+Type=Application
+Name=lazy-kali-ricer
+GenericName=Desktop setup
+Comment=Set up Hyprland: apps, displays, theme, wallpaper, bar, shortcuts, tools
+Exec=$REPO/lazy-kali-ricer
+Icon=preferences-desktop-theme
+Terminal=false
+Categories=Settings;DesktopSettings;
+Keywords=lazykaliricer;lazy;kali;ricer;rice;hyprland;theme;wallpaper;monitor;display;
+EOF
+command -v update-desktop-database >/dev/null && update-desktop-database "$APPS" 2>/dev/null || true
+say "App menu entry added: lazy-kali-ricer"
 case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) say "Add ~/.local/bin to your PATH to run it by name." ;; esac
 
 if [ -n "${WAYLAND_DISPLAY:-}${DISPLAY:-}" ]; then
