@@ -96,6 +96,11 @@ dialog, also when you started it from a terminal.
 
 ## The GUI
 
+**Defaults.** The File manager, Browsers & tools and Terminal tabs each start with a **Default …**
+picker. **Make default** sets the app for the ricer's keys and for the rest of the system: folders
+and links other apps open (`xdg-mime`, `xdg-settings`), `xdg-terminals.list`, and the Debian
+`x-www-browser` / `x-terminal-emulator` alternatives (those ask for your password).
+
 | Tab | What you choose |
 |-----|-----------------|
 | **Apps** | Terminal, browser, file manager, music, calculator, task manager. The lists show what is installed on your system (Flatpaks included); "Rediscover installed programs" rescans after you install something. You can type a custom command or pick None. Also the screenshot tool (Flameshot or grim + slurp), keyboard layout, and whether a login reminder points to the shortcut list. |
@@ -108,7 +113,7 @@ dialog, also when you started it from a terminal.
 | **Wallpaper** | A solid colour, one image, or a folder of images that rotates. Also sets the lock screen. |
 | **Bar** | Pick which items show on the right of the top bar: Bluetooth, network, volume, mic, CPU, RAM, CPU and GPU temperature, GPU VRAM, battery, tray and the minimized-window count. The GPU items hide themselves on machines with no queryable GPU. |
 | **Terminal** | The banner a terminal shows when it opens: art (built-in, your own ASCII art, or a picture), which facts about the system, colours. Can also colour the terminal itself. See [Terminal banner](#terminal-banner). |
-| **File manager** | Colours for Thunar (and Nemo): background, sidebar, text and selected files, or the theme's colours; other apps keep the GTK theme. Thunar reads them when it starts: **Restart Thunar** (it waits while Thunar copies or moves files). Also a text file manager (Ranger, Midnight Commander, nnn, lf, vifm, broot): **Install and use** makes Super+F open it in your default terminal; the Apps tab switches back. |
+| **File manager** | **Default file manager**: pick one and **Make default**, so Super+F and every folder other apps open use it. Colours for Thunar (and Nemo): background, sidebar, text and selected files, or the theme's colours; other apps keep the GTK theme. The file manager reads them when it starts: **Restart file manager** (it waits while it copies or moves files). Also a text file manager (Ranger, Midnight Commander, nnn, lf, vifm, broot): **Install and use** makes Super+F open it in your default terminal; the Apps tab switches back. |
 | **Clipboard** | Clipboard history on/off, how many entries, images or text only, and the privacy options below. |
 | **Update & debug** | Every version in a list: which one is installed, which are newer, where you were before. Update, or pick a line to roll back to it. Logging switch and a button that saves a report. |
 | **Uninstall** | Every change it made, one line each. Untick what you want to keep. |

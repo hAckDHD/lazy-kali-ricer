@@ -269,6 +269,105 @@ def _system_default(role):
     return _clean_exec(info.get_commandline() or "") if info else ""
 
 
+# What "default" means beyond the ricer's own keys: the file types and links other apps hand on
+# (xdg-mime), the Debian alternatives names scripts call, and xdg-terminal-exec's list for terminals.
+DEFAULT_MIMES = {"files": ["inode/directory"],
+                 "browser": ["x-scheme-handler/http", "x-scheme-handler/https", "text/html", "application/xhtml+xml"]}
+ALTERNATIVES = {"terminal": "x-terminal-emulator", "browser": "x-www-browser"}
+TERMINALS_LIST = os.path.join(CFG, "xdg-terminals.list")
+
+
+def desktop_id(cmd, role=None):
+    """The launcher entry (thunar.desktop) that runs this command, or "". Best first: the same command
+    line; then the same program with no extra arguments (not a shortcut that opens it at a web page),
+    in the role's category; by file name or by where the program really lives (brave-browser is
+    brave-browser-stable)."""
+    from gi.repository import Gio
+
+    try:
+        want = shlex.split(cmd)[0]
+    except (ValueError, IndexError):
+        return ""
+    real = lambda word: os.path.realpath(shutil.which(word) or word)
+    cats = ROLES[role][2] if role in ROLES else set()
+    best, score = "", 0
+    for info in Gio.AppInfo.get_all():
+        line = _clean_exec(info.get_commandline() or "")
+        if not line or info.get_nodisplay():
+            continue
+        if line == cmd:
+            return info.get_id() or ""
+        words = shlex.split(line)
+        if os.path.basename(words[0]) != os.path.basename(want) and real(words[0]) != real(want):
+            continue
+        points = 1 + 2 * (len(words) == 1) + 2 * bool(cats & set((info.get_categories() or "").split(";")))
+        if points > score:
+            best, score = info.get_id() or "", points
+    return best
+
+
+def system_default(role):
+    """Name of the system's default app for a role now, for showing next to the picker ("" if none)."""
+    from gi.repository import Gio
+
+    if role == "terminal":
+        path = shutil.which("x-terminal-emulator")
+        return os.path.basename(os.path.realpath(path)).replace(".wrapper", "") if path else ""
+    mimes = DEFAULT_MIMES.get(role)
+    info = Gio.AppInfo.get_default_for_type(mimes[0], False) if mimes else None
+    return info.get_name() if info else ""
+
+
+def _alternative(name, cmd):
+    """(path to choose, path chosen now) for a Debian alternatives name, when cmd is one of its choices."""
+    out = _quiet("update-alternatives", "--query", name)
+    now = re.search(r"^Value: (.+)$", out, re.M)
+    try:
+        base = os.path.basename(shlex.split(cmd)[0])
+    except (ValueError, IndexError):
+        return None, None
+    for path in re.findall(r"^Alternative: (.+)$", out, re.M):
+        real = os.path.basename(os.path.realpath(path))
+        if base in (os.path.basename(path), real) or os.path.basename(path) == base + ".wrapper" \
+                or real.startswith(base + "-"):  # brave-browser -> brave-browser-stable
+            return path, now.group(1) if now else None
+    return None, None
+
+
+def set_system_default(role, cmd):
+    """Make cmd the system's default for this role, beyond the ricer's own keys. Returns log lines.
+    Changing a Debian alternative asks for the password; the rest is per user."""
+    log, entry = [], desktop_id(cmd, role)
+    if role in DEFAULT_MIMES:
+        if entry:
+            ok = all(subprocess.run(["xdg-mime", "default", entry, mime], capture_output=True).returncode == 0
+                     for mime in DEFAULT_MIMES[role])
+            if role == "browser":
+                ok = subprocess.run(["xdg-settings", "set", "default-web-browser", entry],
+                                    capture_output=True).returncode == 0 and ok
+            what = {"files": "folders", "browser": "links"}[role]
+            log.append(("Default %s: %s, also for %s other apps open." % (ROLES[role][0].lower(), entry, what)) if ok
+                       else "Could not set the default %s for other apps (%s)." % (ROLES[role][0].lower(), entry))
+        else:
+            log.append("%s has no launcher entry, so other apps cannot be pointed at it; Super key only." % cmd)
+    if role == "terminal" and entry:
+        try:
+            with open(TERMINALS_LIST) as f:
+                rest = [l for l in f.read().splitlines() if l.strip() and l.strip() != entry]
+        except OSError:
+            rest = []
+        with open(TERMINALS_LIST, "w") as f:
+            f.write("\n".join([entry] + rest) + "\n")
+        log.append("Default terminal for apps that open one (xdg-terminals.list): %s." % entry)
+    if role in ALTERNATIVES:
+        path, now = _alternative(ALTERNATIVES[role], cmd)
+        if path and path != now:
+            ok = _root("update-alternatives --set %s %s" % (ALTERNATIVES[role], shlex.quote(path)))
+            log.append(("System default (%s): %s." if ok else "System default (%s) NOT changed (cancelled): %s.")
+                       % (ALTERNATIVES[role], path))
+    return log
+
+
 def default_apps(found):
     apps = {}
     for role, choices in found.items():

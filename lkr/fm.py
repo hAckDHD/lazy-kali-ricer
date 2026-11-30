@@ -90,10 +90,11 @@ def apply(s):
     with open(OURS, "w") as f:
         f.write(css(s))
     _hook(True)
-    if thunar_windows():
-        return ["File manager: colours written. Thunar is open and shows them after a restart: press "
-                "Restart Thunar in the File manager tab (or run `thunar -q`)."]
-    return ["File manager: colours written. Thunar shows them the next time it opens."]
+    program = _program((s.get("apps") or {}).get("files", ""))
+    if program and windows(program):
+        return ["File manager: colours written. %s is open and shows them after a restart: press Restart "
+                "file manager in the File manager tab." % program]
+    return ["File manager: colours written. The file manager shows them the next time it opens."]
 
 
 def remove():
@@ -102,30 +103,52 @@ def remove():
         os.remove(OURS)
 
 
-def thunar_windows():
-    """Titles of Thunar's open windows (from Hyprland); [] when it has none or Hyprland is not running."""
+# How each graphical file manager quits all its windows at once (the rest are stopped by name), and
+# words in the title of its copy/move progress window.
+QUIT = {"thunar": ["thunar", "-q"], "nemo": ["nemo", "-q"], "nautilus": ["nautilus", "-q"]}
+BUSY = ("File Operation", "Progress", "Copying", "Moving", "Transfer")
+
+
+def _program(cmd):
+    parts = cmd.split()
+    return os.path.basename(parts[0]) if parts else ""
+
+
+def windows(program):
+    """Titles of the open windows of that program (by its processes), from Hyprland."""
+    pids = set(subprocess.run(["pgrep", "-x", program], capture_output=True, text=True).stdout.split())
+    if not pids:
+        return []
     try:
         clients = json.loads(subprocess.run(["hyprctl", "clients", "-j"], capture_output=True, text=True,
                                             timeout=10).stdout or "[]")
     except (OSError, ValueError, subprocess.TimeoutExpired):
         return []
-    return [c.get("title", "") for c in clients if c.get("class", "").lower() == "thunar"]
+    return [c.get("title", "") for c in clients if str(c.get("pid")) in pids]
 
 
-def restart_thunar():
-    """Quit Thunar and open a fresh window, so it reads the new colours (GTK reads gtk.css only at start).
-    Refuses while it copies or moves files. Returns (done, message)."""
-    titles = thunar_windows()
-    if any("File Operation Progress" in t or "Transfer" in t for t in titles):
-        return False, "Thunar is copying or moving files. Restart it once that has finished."
-    subprocess.run(["thunar", "-q"], capture_output=True, timeout=15)
-    for _ in range(30):  # wait for the old instance to go, or the new window joins it
-        if subprocess.run(["pgrep", "-x", "thunar"], capture_output=True).returncode != 0:
+def restart_file_manager(s):
+    """Quit the default file manager (Apps tab) and open a fresh window, so it reads the new colours:
+    GTK reads them only when an app starts. Refuses while it copies or moves files. Returns (done, message)."""
+    cmd = (s.get("apps") or {}).get("files", "")
+    program = _program(cmd)
+    if not program:
+        return False, "No default file manager is set (Apps tab)."
+    if is_text(cmd):
+        return False, "%s runs in the terminal and starts fresh every time: nothing to restart." % program
+    if any(word in title for title in windows(program) for word in BUSY):
+        return False, "%s is copying or moving files. Restart it once that has finished." % program
+    if program in QUIT:
+        subprocess.run(QUIT[program], capture_output=True, timeout=15)
+    else:
+        subprocess.run(["pkill", "-x", program], capture_output=True)
+    for _ in range(30):  # let the old one go, or the new window joins it
+        if subprocess.run(["pgrep", "-x", program], capture_output=True).returncode != 0:
             break
         time.sleep(0.1)
-    subprocess.Popen(["thunar"], start_new_session=True, stdin=subprocess.DEVNULL,
+    subprocess.Popen(cmd.split(), start_new_session=True, stdin=subprocess.DEVNULL,
                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    return True, "Thunar restarted with the new colours."
+    return True, "%s restarted." % program
 
 
 def is_text(cmd):

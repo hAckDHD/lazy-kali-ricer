@@ -155,7 +155,7 @@ class Ricer(Gtk.Window):
         bottom.pack_start(self.status, True, True, 0)
         bottom.pack_end(apply_btn, False, False, 0)
         outer.pack_start(bottom, False, False, 0)
-        book.connect("switch-page", lambda *_: (self.list_uninstall(), self.list_binds()))  # both change after an Apply
+        book.connect("switch-page", lambda *_: (self.list_uninstall(), self.list_binds(), self.sync_defaults()))  # both change after an Apply
         self.loading = False
 
     # ----- small builders -----
@@ -460,9 +460,10 @@ class Ricer(Gtk.Window):
 
     # ----- File manager -----
     def page_fm(self, page):
+        self.default_row(page, "files")
         self.head(page, "Colours")
         self.note(page, "Colours for Thunar (and Nemo) only: other apps keep the GTK theme. Press Apply to save, "
-                        "then Restart Thunar if it is open: it reads its colours only when it starts.")
+                        "then Restart file manager if it is open: it reads its colours only when it starts.")
         self.check(page, "Colour the file manager", "fm_colours")
         grid = self.grid(page)
         self.fm_buttons = {}
@@ -475,9 +476,9 @@ class Ricer(Gtk.Window):
         row = Gtk.Box(spacing=8)
         take = Gtk.Button(label="Take the theme's colours")
         take.connect("clicked", self.on_fm_theme)
-        again = Gtk.Button(label="Restart Thunar")
-        again.set_tooltip_text("GTK reads the colours only when Thunar starts. This closes its windows and opens a "
-                               "fresh one. It waits if Thunar is copying or moving files.")
+        again = Gtk.Button(label="Restart file manager")
+        again.set_tooltip_text("Your default file manager reads its colours only when it starts. This closes its "
+                               "windows and opens a fresh one. It waits while it copies or moves files.")
         again.connect("clicked", self.on_fm_restart)
         row.pack_start(take, False, False, 0)
         row.pack_start(again, False, False, 0)
@@ -505,7 +506,7 @@ class Ricer(Gtk.Window):
             self.fm_text.set_active(0)
 
     def on_fm_restart(self, _button):
-        done, message = fm.restart_thunar()
+        done, message = fm.restart_file_manager(self.s)
         self.status.set_text(message)
 
     def on_fm_theme(self, _button):
@@ -525,17 +526,7 @@ class Ricer(Gtk.Window):
         installed, installable = state.get(cmd, (False, False))
 
         def use():
-            self.s["apps"]["files"] = cmd
-            combo, entry = self.app_rows["files"]
-            was, self.loading = self.loading, True
-            if not combo.set_active_id(cmd):
-                combo.set_active_id(CUSTOM_CMD)
-            entry.set_text(cmd)
-            entry.set_sensitive(combo.get_active_id() == CUSTOM_CMD)
-            self.loading = was
-            self.on_apply(None)
-            self.status.set_text("%s is your file manager now: Super+F opens it in your terminal. "
-                                 "Back to a graphical one: Apps tab." % cmd)
+            self.make_default(button, "files", cmd)
 
         if installed:
             use()
@@ -554,6 +545,78 @@ class Ricer(Gtk.Window):
 
         self.job(button, "Installing %s" % cmd, lambda say: (say("Installing %s … (enter your password in the dialog)"
                                                                   % cmd), core.install_packages([cmd]))[1], done)
+
+    # ----- Default apps (File manager, Browsers & tools and Terminal tabs) -----
+    DEFAULT_NOTES = {
+        "files": "Super+F opens it, and so does every folder other apps open (a browser's Show in folder, "
+                 "a download, a USB stick).",
+        "browser": "Super+E opens it, and so does every link other apps open.",
+        "terminal": "Super+Enter opens it, and apps that need a terminal use it too. Changing the system's own "
+                    "terminal setting asks for your password.",
+    }
+
+    def default_row(self, page, role):
+        self.head(page, "Default %s" % core.ROLES[role][0].lower())
+        self.note(page, self.DEFAULT_NOTES[role])
+        row = Gtk.Box(spacing=8)
+        combo = Gtk.ComboBoxText()
+        button = Gtk.Button(label="Make default")
+        button.connect("clicked", lambda b: self.make_default(b, role, combo.get_active_id()))
+        now = Gtk.Label(xalign=0)
+        now.get_style_context().add_class("dim-label")
+        for widget in (combo, button, now):
+            row.pack_start(widget, False, False, 0)
+        page.pack_start(row, False, False, 0)
+        if not hasattr(self, "default_rows"):
+            self.default_rows = {}
+        self.default_rows[role] = (combo, now)
+        self.fill_default(role)
+
+    def fill_default(self, role):
+        combo, now = self.default_rows[role]
+        was, self.loading = self.loading, True
+        combo.remove_all()
+        choices = core.detect_apps()[role]
+        current = self.s["apps"].get(role, "")
+        if current and current not in [c for _n, c in choices]:
+            choices.insert(0, (current, current))
+        for name, cmd in choices:
+            combo.append(cmd, name)
+        combo.set_active_id(current)
+        self.loading = was
+        now.set_text("System default now: %s" % (core.system_default(role) or "none"))
+
+    def sync_defaults(self):
+        """After the Apps tab changed a choice: show it in the default pickers too."""
+        for role, (combo, _now) in getattr(self, "default_rows", {}).items():
+            current = self.s["apps"].get(role, "")
+            if combo.get_active_id() != current and not combo.set_active_id(current):
+                self.fill_default(role)
+
+    def set_app(self, role, cmd):
+        """Choose cmd for a role, and show it in the Apps tab."""
+        self.s["apps"][role] = cmd
+        combo, entry = self.app_rows[role]
+        was, self.loading = self.loading, True
+        if not combo.set_active_id(cmd):
+            combo.set_active_id(CUSTOM_CMD)
+        entry.set_text(cmd)
+        entry.set_sensitive(combo.get_active_id() == CUSTOM_CMD)
+        self.loading = was
+
+    def make_default(self, button, role, cmd):
+        """Make cmd the default: for the ricer's keys (Apply) and for the system (xdg-mime, alternatives)."""
+        if not cmd:
+            return
+        self.set_app(role, cmd)
+        self.on_apply(None)
+
+        def done(log):
+            if role in getattr(self, "default_rows", {}):
+                self.fill_default(role)
+            self.status.set_text("\n".join(log) or "Default %s: %s." % (core.ROLES[role][0].lower(), cmd))
+
+        self.background(button, lambda: core.set_system_default(role, cmd), done)
 
     # ----- Shortcuts -----
     def page_shortcuts(self, page):
@@ -827,6 +890,7 @@ class Ricer(Gtk.Window):
         scroll.add(page)
         outer.pack_start(scroll, True, True, 0)
 
+        self.default_row(page, "browser")
         self.head(page, "Your kit")
         self.note(page, "One folder with your tool list (tools.txt), your scripts (tools/), bookmarks (bookmarks.json) "
                         "and extensions (extensions.txt). Keep it in a private GitHub repository: after a reinstall, "
@@ -1866,6 +1930,8 @@ class Ricer(Gtk.Window):
         page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
         scroll.add(page)
         outer.pack_start(scroll, True, True, 0)
+        self.default_row(page, "terminal")
+        self.head(page, "Banner")
         self.note(page, "A banner each time a terminal opens: art on the left, facts about this system on the right. "
                         "Works in bash and zsh, in any terminal with 24-bit colour. Apply adds three lines to the end "
                         "of ~/.zshrc and ~/.bashrc; turning everything here off and applying removes them. "
