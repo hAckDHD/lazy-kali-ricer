@@ -1815,13 +1815,14 @@ class Ricer(Gtk.Window):
 
         self.head(page, "Terminal colours")
         box = Gtk.Box(spacing=8)
-        recolour = Gtk.CheckButton(label="Text in the primary colour, cursor in the accent colour, background:",
-                                   active=bool(self.s["term_colours"]))
-        recolour.connect("toggled", lambda w: (self.s.__setitem__("term_colours", w.get_active()), self.show_banner()))
         paper = Gtk.ColorButton(use_alpha=False, rgba=to_rgba(self.s["term_background"]))
         paper.connect("color-set", lambda w: (self.s.__setitem__("term_background", to_hex(w.get_rgba())), self.show_banner()))
-        box.pack_start(recolour, False, False, 0)
+        recolour = Gtk.CheckButton(label="Text in the primary colour, cursor in the accent colour",
+                                   active=bool(self.s["term_colours"]))
+        recolour.connect("toggled", lambda w: (self.s.__setitem__("term_colours", w.get_active()), self.show_banner()))
+        box.pack_start(Gtk.Label(label="Background"), False, False, 0)
         box.pack_start(paper, False, False, 0)
+        box.pack_start(recolour, False, False, 0)
         page.pack_start(box, False, False, 0)
 
         self.head(page, "Preview")
@@ -1859,7 +1860,7 @@ class Ricer(Gtk.Window):
         if not hasattr(self, "banner_view"):  # the Theme tab is built first and calls this too
             return
         markup, problem = term.preview(self.s)
-        ink, paper = (term.colours(self.s)[0], self.s["term_background"]) if self.s["term_colours"] else ("#d0d0d0", "#000000")
+        ink, paper = (term.colours(self.s)[0] if self.s["term_colours"] else "#d0d0d0"), self.s["term_background"]
         self.banner_css.load_from_data(("* { background-color: %s; color: %s; font-family: monospace; }" % (paper, ink)).encode())
         self.banner_view.set_markup(markup)
         self.banner_note.set_text(problem)

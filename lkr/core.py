@@ -985,6 +985,10 @@ def uninstall_items():
         items.append(dict(kind="path", target=COMMAND, label="Delete the command %s" % short(COMMAND), on=True))
     if os.path.isdir(CACHE):
         items.append(dict(kind="path", target=CACHE, label="Delete debug logs and reports in %s" % short(CACHE), on=True))
+    from . import term as _term
+    if os.path.exists(_term.QT_SCHEME):
+        items.append(dict(kind="qterminal", target=_term.QT_SCHEME, on=True,
+                          label="Give QTerminal its old colour scheme back and delete %s" % short(_term.QT_SCHEME)))
     if os.path.isfile(MENU_ENTRY):
         items.append(dict(kind="path", target=MENU_ENTRY, label="Delete the app menu entry %s" % short(MENU_ENTRY), on=True))
     for path in SESSION_FILES:
@@ -1041,6 +1045,11 @@ def uninstall(items):
     if policies:
         ok = _root("rm -f %s" % shlex.join(policies))
         log.append(("Removed browser policy files: %s" if ok else "Browser policy files NOT removed (cancelled or failed): %s") % " ".join(policies))
+    if any(i["kind"] == "qterminal" for i in items):  # before the settings folder (it holds the old name) goes
+        from . import term
+
+        term.remove_qterminal()
+        log.append("QTerminal: old colour scheme back.")
     rootfiles = [i["target"] for i in items if i["kind"] == "rootfile"]
     if rootfiles:
         ok = _root("rm -f %s" % shlex.join(rootfiles))

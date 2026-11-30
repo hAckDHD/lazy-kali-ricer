@@ -311,14 +311,106 @@ def init_sh(s):
     return "\n".join(lines) + "\n"
 
 
+# QTerminal (Kali's terminal) ignores the colour codes init.sh sends, so it gets a colour scheme of
+# its own: Kali-Dark with the Terminal tab's background (and text colour, when that box is ticked).
+QT_INI = os.path.join(core.CFG, "qterminal.org", "qterminal.ini")
+QT_SCHEME_NAME = "lazy-kali-ricer"
+QT_SCHEME = os.path.join(core.HOME, ".local", "share", "qterminal", "color-schemes", QT_SCHEME_NAME + ".colorscheme")
+QT_BASE = "/usr/share/qtermwidget6/color-schemes/Kali-Dark.colorscheme"
+QT_BEFORE = os.path.join(core.OWN, "qterminal-scheme-before")  # the scheme it had, for Uninstall
+
+
+def _qt_scheme_name(name=None):
+    """QTerminal's colorScheme setting; with name, set it (in place, keeping every other line)."""
+    try:
+        with open(QT_INI) as f:
+            text = f.read()
+    except OSError:
+        text = "[General]\n"
+    found = re.search(r"^colorScheme=(.*)$", text, re.M)
+    if name is None:
+        return found.group(1).strip() if found else ""
+    line = "colorScheme=%s" % name
+    if found:
+        text = text[:found.start()] + line + text[found.end():]
+    elif re.search(r"^\[General\]$", text, re.M):
+        text = re.sub(r"^\[General\]$", "[General]\n" + line, text, count=1, flags=re.M)
+    else:
+        text = "[General]\n%s\n%s" % (line, text)
+    os.makedirs(os.path.dirname(QT_INI), exist_ok=True)
+    with open(QT_INI, "w") as f:
+        f.write(text)
+
+
+def qterminal_scheme(s):
+    """The colour scheme text: Kali-Dark, opaque, with our background (and text colour when ticked)."""
+    try:
+        with open(QT_BASE) as f:
+            base = f.read()
+    except OSError:
+        base = "[General]\nDescription=\nOpacity=1\n\n[Background]\nColor=0,0,0\n\n[BackgroundIntense]\nColor=0,0,0\n"
+    rgb = lambda h: "%d,%d,%d" % core._rgb(h)
+    swap = {"Background": rgb(s["term_background"]), "BackgroundIntense": rgb(s["term_background"])}
+    if s["term_colours"]:
+        swap.update(Foreground=rgb(colours(s)[0]), ForegroundIntense=rgb(colours(s)[0]))
+    out, section = [], None
+    for line in base.splitlines():
+        head = re.match(r"^\[(.+)\]$", line)
+        if head:
+            section = head.group(1)
+        elif section in swap and line.startswith("Color="):
+            line = "Color=" + swap[section]
+        elif section == "General" and line.startswith("Description="):
+            line = "Description=lazy-kali-ricer"
+        elif section == "General" and line.startswith("Opacity="):
+            line = "Opacity=1"  # Kali-Dark is see-through, which turns black into the wallpaper's colour
+        out.append(line)
+    return "\n".join(out) + "\n"
+
+
+def apply_qterminal(s):
+    """Write our QTerminal scheme and select it. Returns log lines."""
+    if not shutil.which("qterminal"):
+        return []
+    os.makedirs(os.path.dirname(QT_SCHEME), exist_ok=True)
+    with open(QT_SCHEME, "w") as f:
+        f.write(qterminal_scheme(s))
+    now = _qt_scheme_name()
+    if now == QT_SCHEME_NAME:
+        return []
+    if not os.path.exists(QT_BEFORE):
+        os.makedirs(core.OWN, exist_ok=True)
+        with open(QT_BEFORE, "w") as f:
+            f.write(now or "Kali-Dark")
+    _qt_scheme_name(QT_SCHEME_NAME)
+    return ["Terminal: QTerminal uses the lazy-kali-ricer colours (background %s). Close every QTerminal window "
+            "first, or it puts its old scheme back when it quits." % s["term_background"]]
+
+
+def remove_qterminal():
+    """Undo apply_qterminal(): the old scheme back, our scheme file gone."""
+    if _qt_scheme_name() == QT_SCHEME_NAME:
+        try:
+            with open(QT_BEFORE) as f:
+                before = f.read().strip() or "Kali-Dark"
+        except OSError:
+            before = "Kali-Dark"
+        _qt_scheme_name(before)
+    for path in (QT_SCHEME, QT_BEFORE):
+        if os.path.exists(path):
+            os.remove(path)
+
+
 def apply(s):
     """Write the banner files and hook the shell, or unhook it when banner and colours are both off.
+    QTerminal always gets its scheme (the background applies whether or not the box is ticked).
     Returns log lines."""
     short = lambda p: p.replace(core.HOME, "~")
+    qt = apply_qterminal(s)
     if not (s["term_banner"] or s["term_colours"]):
         shutil.rmtree(DIR, ignore_errors=True)
-        return ["Terminal: removed the lines from %s" % short(p) for p in hook(False)]
-    log = []
+        return qt + ["Terminal: removed the lines from %s" % short(p) for p in hook(False)]
+    log = qt
     cfg, problem = banner(s)
     os.makedirs(DIR, exist_ok=True)
     target = os.path.join(DIR, "banner.json")

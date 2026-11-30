@@ -358,8 +358,10 @@ starting other programs (about 20 ms). Works in bash and zsh, in any terminal wi
   Transparent parts stay empty. Small, simple pictures (logos, icons) work best.
 - **Facts**: user@host, system, kernel, uptime, packages, shell, terminal, processor, memory, disk,
   local IP, VPN IP (tun/wg), colour blocks. Tick the ones you want.
-- **Terminal colours** (optional): text in the primary colour, cursor in the accent colour, and a
-  background colour, set when the terminal opens.
+- **Terminal background**: black unless you pick another colour. QTerminal (Kali's terminal) gets a
+  `lazy-kali-ricer` colour scheme for it: Kali-Dark, opaque, with your background.
+- **Terminal colours** (optional): text in the primary colour and cursor in the accent colour, set
+  when the terminal opens (QTerminal: in its scheme).
 
 Apply adds three lines to the end of `~/.zshrc` and `~/.bashrc`; nothing else in them changes.
 Turn the banner and the terminal colours off and Apply to remove the lines. The preview in the tab
