@@ -31,6 +31,24 @@ ln -sf "$REPO/lazy-kali-ricer" "$HOME/.local/bin/lazy-kali-ricer"
 say "Command added: ~/.local/bin/lazy-kali-ricer"
 case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) say "Add ~/.local/bin to your PATH to run it by name." ;; esac
 
+# Menu entry, so the GUI shows up in your app launcher (wofi, rofi, the Kali menu…).
+mkdir -p "$HOME/.local/share/applications"
+cat > "$HOME/.local/share/applications/lazy-kali-ricer.desktop" <<EOF
+[Desktop Entry]
+Type=Application
+Name=Lazy Kali Ricer
+GenericName=Hyprland Ricer
+Comment=Rice Hyprland from a GUI and manage your apps, tools and kit
+Exec=$HOME/.local/bin/lazy-kali-ricer
+Icon=preferences-desktop-theme
+Terminal=false
+Categories=Settings;
+Keywords=rice;ricer;hyprland;theme;kali;lkr;lazykaliricer;wallpaper;
+StartupNotify=true
+EOF
+command -v update-desktop-database >/dev/null && update-desktop-database "$HOME/.local/share/applications" 2>/dev/null || true
+say "Menu entry added: search \"lazy\" in your app launcher."
+
 if [ -n "${WAYLAND_DISPLAY:-}${DISPLAY:-}" ]; then
     say "Opening the GUI. Pick your apps and theme, then press Apply."
     exec "$REPO/lazy-kali-ricer"

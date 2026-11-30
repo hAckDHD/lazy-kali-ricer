@@ -165,6 +165,7 @@ WEBAPPS = {
 }
 WEBAPP_BROWSERS = ["brave-browser", "chromium", "google-chrome"]  # the ones with an --app window mode
 LAUNCHERS = os.path.join(HOME, ".local", "share", "applications")
+MENU = os.path.join(LAUNCHERS, "lazy-kali-ricer.desktop")  # our own menu entry, written by install.sh
 # Icon-theme names to try for a package, best first, when the package name itself is not one.
 ICONS = {"spotify-client": "spotify-client spotify", "web:amazon-music": "amazon-music amazon multimedia-audio-player",
          "web:youtube-music": "youtube-music youtube multimedia-audio-player",
@@ -872,6 +873,8 @@ def uninstall_items():
         items.append(dict(kind="file", target=path, label=label, on=True))
     if os.path.islink(COMMAND) and os.path.realpath(COMMAND).startswith(REPO):
         items.append(dict(kind="path", target=COMMAND, label="Delete the command %s" % short(COMMAND), on=True))
+    if os.path.exists(MENU):
+        items.append(dict(kind="path", target=MENU, label="Delete the menu entry %s" % short(MENU), on=True))
     if os.path.isdir(CACHE):
         items.append(dict(kind="path", target=CACHE, label="Delete debug logs and reports in %s" % short(CACHE), on=True))
     if os.path.isdir(OWN):
