@@ -104,7 +104,7 @@ and links other apps open (`xdg-mime`, `xdg-settings`), `xdg-terminals.list`, an
 | Tab | What you choose |
 |-----|-----------------|
 | **Apps** | Terminal, browser, file manager, music, calculator, task manager. The lists show what is installed on your system (Flatpaks included); "Rediscover installed programs" rescans after you install something. You can type a custom command or pick None. Also the screenshot tool (Flameshot or grim + slurp), keyboard layout, and whether a login reminder points to the shortcut list. |
-| **Displays** | Drag your screens into place; they snap together. Pick a resolution per screen. Identify shows each screen's number on the screen itself. **Fix multi-monitor setup** finds every connected screen, gives each its sharpest mode at the highest refresh rate it can really show, lines them up in their current order and applies it; it works from Xfce too, before your first Hyprland login (or run `lazy-kali-ricer fix-monitors`). |
+| **Displays** | Drag your screens into place; they snap together. Pick a resolution per screen. Identify shows each screen's number on the screen itself. **Fix multi-monitor setup** finds every connected screen, gives each its sharpest mode at the highest refresh rate it can really show, lines them up in their current order and applies it; it works from Xfce too, before your first Hyprland login (or run `lazy-kali-ricer fix-monitors`). **Audio over HDMI / DisplayPort** gives every monitor with speakers its own audio output (normally the graphics card plays to only one of them), without restarting audio; it checks again at every login, and **Refresh now** picks up a monitor you just plugged in (or run `lazy-kali-ricer hdmi-audio`). |
 | **Shortcuts** | Your own keyboard shortcuts: press the keys, type the command. They join the Super+K list. |
 | **Get apps** | Common programs with their icons, grouped by job: terminals, browsers, file managers, code editors, notes, screenshots and recording, chat, everyday apps, wordlists. Tick, install, and they appear in the Apps tab. See [What Get apps installs](#what-get-apps-installs). |
 | **Browsers & tools** | Your kit: tool list, your own scripts, and extensions and bookmarks for Brave, Chromium, Chrome and Firefox. Build it from this system, keep it on GitHub, put it back after a reinstall. See [Your kit](#your-kit). Also sets up Burp Suite and FoxyProxy on a proxy port you pick: see [Burp Suite and FoxyProxy](#burp-suite-and-foxyproxy). |
@@ -416,6 +416,8 @@ The GUI shows what it found at the bottom of the window.
 lazy-kali-ricer                 open the GUI
 lazy-kali-ricer apply           write the configs from the saved settings
 lazy-kali-ricer banner          show the terminal banner now
+lazy-kali-ricer hdmi-audio      refresh the audio outputs for monitors with speakers (after plugging one in)
+lazy-kali-ricer hdmi-audio on   give every monitor with speakers its own audio output; `off` goes back to one
 lazy-kali-ricer burp            set up Burp Suite, FoxyProxy and Burp's certificate on the saved proxy port
 lazy-kali-ricer burp 8081       the same, on that port; the port is remembered
 lazy-kali-ricer update          get the newest version from GitHub and apply it
@@ -527,6 +529,8 @@ Apps tab to stop it. The main ones:
 | `lkr/gui.py` | The GTK window |
 | `lkr/kit.py` | Browser extensions, bookmarks, tool list |
 | `lkr/firefox.py` | Firefox's side of those: its policy file, add-on ids, reading its bookmarks |
+| `lkr/hdmiaudio.py` | Audio over HDMI / DisplayPort: an audio output for every monitor with speakers |
+| `~/.config/pipewire/pipewire.conf.d/50-lazy-kali-ricer-hdmi-audio.conf` | Those outputs, for PipeWire's next start |
 | `lkr/burp.py` | Burp Suite proxy port, FoxyProxy and Burp's certificate in your browsers |
 | `~/.config/lazy-kali-ricer/burp/` | `burp-project.json` for Burp, `foxyproxy-burp.json` to import in FoxyProxy, `burp-ca.pem` |
 | `lkr/sync.py` | Sync between your devices over Tailscale |

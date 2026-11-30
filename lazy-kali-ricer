@@ -5,6 +5,9 @@
   lazy-kali-ricer apply           Write the configs from the saved settings (no GUI).
   lazy-kali-ricer banner          Show the terminal banner now, as set in the Terminal tab.
   lazy-kali-ricer fix-monitors    Every screen at its best mode, side by side, saved and applied (Displays tab button).
+  lazy-kali-ricer hdmi-audio      Refresh the audio outputs for monitors with speakers (after plugging one in).
+  lazy-kali-ricer hdmi-audio on   Give every monitor with speakers its own audio output (Displays tab switch).
+  lazy-kali-ricer hdmi-audio off  Back to the graphics card's one HDMI output.
   lazy-kali-ricer fonts           Install the essential fonts (names in Discord and web pages show instead of boxes).
   lazy-kali-ricer burp            Burp Suite, FoxyProxy and Burp's certificate in your browsers, on the saved proxy port.
   lazy-kali-ricer burp 8081       The same, on that port (1024-65535); the port is remembered.
@@ -52,6 +55,17 @@ elif args == ["fix-monitors"]:
     s["monitors"] = [{k: m[k] for k in ("name", "mode", "x", "y", "scale", "transform")} for m in screens]
     print("\n".join("%-10s %-18s at %d,%d" % (m["name"], m["mode"], m["x"], m["y"]) for m in screens))
     print("\n".join(core.apply(s)))
+elif args[:1] == ["hdmi-audio"] and args[1:] in ([], ["on"], ["off"]):
+    from lkr import hdmiaudio
+    s = core.load()
+    if args[1:]:
+        s["hdmi_audio"] = args[1] == "on"
+        core.save(s)
+        core.apply(s)  # login autostart changes too
+    elif not s["hdmi_audio"]:
+        print("Off. Turn it on with: lazy-kali-ricer hdmi-audio on\n" + hdmiaudio.describe())
+        sys.exit(0)
+    print("\n".join(hdmiaudio.apply(s)) or "Audio over HDMI: off.")
 elif args == ["fonts"]:
     missing = core.missing_fonts()
     if not missing:

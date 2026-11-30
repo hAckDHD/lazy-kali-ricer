@@ -789,10 +789,11 @@ def defaults():
              keys_on_login=True, shortcuts=[], monitors=[], debug=False, kb_layout=detect_kb_layout(),
              bar_items={name: True for name, _ in BAR_ITEMS})
     s["apps"] = default_apps(detect_apps())
-    from . import fm, term
+    from . import fm, hdmiaudio, term
 
     s.update(term.defaults())
     s.update(fm.defaults())
+    s.update(hdmiaudio.defaults())
     return s
 
 
@@ -895,7 +896,7 @@ def _lua(value, indent=1):
 
 
 def settings_lua(s):
-    from . import fm, term
+    from . import fm, hdmiaudio, term
 
     speed = max(1, min(10, int(s["speed"])))
     border = {
@@ -920,7 +921,7 @@ def settings_lua(s):
                       "scale": m["scale"], "transform": m.get("transform", 0)} for m in s["monitors"]],
         "shortcuts": [{"keys": sc["keys"], "cmd": sc["cmd"], "desc": sc.get("desc") or sc["cmd"]}
                       for sc in s["shortcuts"] if sc.get("keys") and sc.get("cmd")],
-        "autostart": wallpaper_cmds(s) + clipboard_cmds(s) + debug_cmds(s),
+        "autostart": wallpaper_cmds(s) + clipboard_cmds(s) + debug_cmds(s) + hdmiaudio.login_cmds(s),
         # Opacity of the default terminal (Terminal tab), as a window rule; empty class: QTerminal does its own.
         "terminal": {"class": term.window_class(s), "opacity": round(float(s["term_opacity"]), 2)},
     }
@@ -1046,10 +1047,11 @@ def apply(s):
     with open(MANIFEST, "w") as f:
         json.dump(managed, f, indent=2, sort_keys=True)
     log.append("Wrote %d config files to %s" % (len(files), CFG.replace(HOME, "~")))
-    from . import fm, term
+    from . import fm, hdmiaudio, term
 
     log += term.apply(s)
     log += fm.apply(s)
+    log += hdmiaudio.apply(s)
 
     missing = [b for b in NEEDED + (["flameshot"] if s["apps"]["screenshot"] == "flameshot" else []) if not shutil.which(b)]
     if missing:

@@ -13,7 +13,7 @@ gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
 from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk  # noqa: E402
 
-from . import burp, core, fetch, files, fm, kit, sync, term  # noqa: E402
+from . import burp, core, fetch, files, fm, hdmiaudio, kit, sync, term  # noqa: E402
 
 NONE, CUSTOM_CMD = "", "__custom__"
 
@@ -326,6 +326,30 @@ class Ricer(Gtk.Window):
         if not self.screens:
             self.note(page, "Not in a Hyprland session, so there is nothing to drag yet. "
                             "Fix multi-monitor setup still works: it reads your screens from here.")
+
+        self.head(page, "Audio over HDMI / DisplayPort")
+        self.note(page, "A graphics card plays sound to one monitor at a time, so only one shows up as an audio output. "
+                        "This gives every monitor with speakers its own output, picked in the bar's volume menu like any other. "
+                        "Takes effect on Apply, without restarting audio; checked again at every login.")
+        audio = Gtk.Box(spacing=8)
+        tick = Gtk.CheckButton(label="Give every monitor with speakers its own audio output", active=bool(self.s["hdmi_audio"]))
+        tick.connect("toggled", lambda w: self.s.__setitem__("hdmi_audio", w.get_active()))
+        refresh = Gtk.Button(label="Refresh now")
+        refresh.set_tooltip_text("Looks for monitors again (after plugging one in) and applies this switch right away.")
+        refresh.connect("clicked", self.on_hdmi_audio)
+        audio.pack_start(tick, False, False, 0)
+        audio.pack_end(refresh, False, False, 0)
+        page.pack_start(audio, False, False, 0)
+        self.hdmi_label = Gtk.Label(xalign=0, wrap=True)
+        self.hdmi_label.get_style_context().add_class("dim-label")
+        page.pack_start(self.hdmi_label, False, False, 0)
+        self.background(refresh, hdmiaudio.describe, self.hdmi_label.set_text)
+
+    def on_hdmi_audio(self, button):
+        core.save(self.s)  # the login refresh reads the saved switch
+        self.background(button, lambda: (hdmiaudio.apply(self.s), hdmiaudio.describe()),
+                        lambda result: (self.hdmi_label.set_text(result[1]),
+                                        self.status.set_text("\n".join(result[0]) or "Audio over HDMI: off.")))
 
     def view(self):
         """(factor, x offset, y offset) that fits every screen into the canvas."""
