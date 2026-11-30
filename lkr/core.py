@@ -326,6 +326,28 @@ def package_state(packages):
     return state
 
 
+# Fonts that between them draw almost any character: the scripts, maths letters, symbols and old
+# scripts people use in Discord names and on web pages, then Unifont for whatever is left. Packages
+# missing from this system's sources are skipped.
+ESSENTIAL_FONTS = ["fonts-noto-core", "fonts-noto-extra", "fonts-noto-ui-core", "fonts-noto-mono",
+                   "fonts-noto-cjk", "fonts-noto-cjk-extra", "fonts-noto-color-emoji", "fonts-symbola",
+                   "fonts-ancient-scripts", "fonts-dejavu", "fonts-liberation2", "fonts-unifont"]
+
+
+def missing_fonts():
+    """Essential fonts not installed yet but installable."""
+    state = package_state(ESSENTIAL_FONTS)
+    return [p for p in ESSENTIAL_FONTS if state[p] == "available"]
+
+
+def install_fonts(packages):
+    """Install them, then rebuild the font cache so apps started next see them. True when it worked."""
+    if not install_packages(packages):
+        return False
+    _quiet("fc-cache", "-f")
+    return True
+
+
 def missing_base():
     """The desktop's own packages (packages.txt) that are not installed yet but can be: what a
     setup from an older version lacks."""
@@ -993,6 +1015,9 @@ def uninstall_items():
     if os.path.exists(_term.QT_SCHEME):
         items.append(dict(kind="qterminal", target=_term.QT_SCHEME, on=True,
                           label="Give QTerminal its old colour scheme back and delete %s" % short(_term.QT_SCHEME)))
+    if os.path.exists(_term.XFT_BEFORE) or os.path.exists(_term.KITTY_OURS):
+        items.append(dict(kind="termfont", target="", on=True,
+                          label="Give Xfce Terminal / Kitty their own font back"))
     if os.path.isfile(MENU_ENTRY):
         items.append(dict(kind="path", target=MENU_ENTRY, label="Delete the app menu entry %s" % short(MENU_ENTRY), on=True))
     for path in SESSION_FILES:
@@ -1053,7 +1078,12 @@ def uninstall(items):
         from . import term
 
         term.remove_qterminal()
-        log.append("QTerminal: old colour scheme back.")
+        log.append("QTerminal: old colour scheme and font back.")
+    if any(i["kind"] == "termfont" for i in items):
+        from . import term
+
+        term.remove_font()
+        log.append("Xfce Terminal / Kitty: own font back.")
     rootfiles = [i["target"] for i in items if i["kind"] == "rootfile"]
     if rootfiles:
         ok = _root("rm -f %s" % shlex.join(rootfiles))

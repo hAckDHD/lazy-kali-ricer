@@ -8,6 +8,7 @@ import json
 import os
 import re
 import shutil
+import subprocess
 import unicodedata
 from html import escape
 
@@ -30,7 +31,8 @@ def defaults():
     return dict(term_banner=False, term_art="pentagram", term_picture="", term_picture_width=36,
                 term_facts=["title", "os", "kernel", "uptime", "shell", "terminal", "memory", "disk", "colours"],
                 term_theme_colours=True, term_primary=theme["primary"], term_accent=theme["accent"],
-                term_colours=False, term_background="#000000", term_opacity=1.0)
+                term_colours=False, term_background="#000000", term_opacity=1.0,
+                term_font="", term_font_size=11)  # "" = the terminal's own font
 
 
 def colours(s):
@@ -325,7 +327,24 @@ QT_SCHEME_NAME = "lazy-kali-ricer"
 QT_SCHEME = os.path.join(core.HOME, ".local", "share", "qterminal", "color-schemes", QT_SCHEME_NAME + ".colorscheme")
 QT_BASE = "/usr/share/qtermwidget6/color-schemes/Kali-Dark.colorscheme"
 QT_BEFORE = os.path.join(core.OWN, "qterminal-scheme-before")  # its own settings before ours, for Uninstall
-QT_KEYS = ("colorScheme", "TerminalTransparency")
+QT_KEYS = ("colorScheme", "TerminalTransparency", "fontFamily", "fontSize")
+XFT_BEFORE = os.path.join(core.OWN, "xfce4-terminal-font-before.json")  # Xfce Terminal's font settings before ours
+KITTY_CONF = os.path.join(core.CFG, "kitty", "kitty.conf")
+KITTY_OURS = os.path.join(core.CFG, "kitty", "lazy-kali-ricer.conf")
+# Kitty takes no comment after a setting on the same line, so ours sits on the line above.
+KITTY_INCLUDE = "# lazy-kali-ricer (Terminal tab): font\ninclude lazy-kali-ricer.conf"
+FONT_TERMINALS = ("qterminal", "xfce4-terminal", "kitty")  # the ones the font setting reaches
+NOT_TEXT = re.compile(r"emoji|signwriting|mathjax|symbol|awesome|icons?\b", re.I)
+
+
+def mono_fonts():
+    """Installed monospace text fonts, by family name, for the font picker."""
+    try:
+        out = subprocess.run(["fc-list", ":spacing=100", "family"], capture_output=True, text=True, timeout=15).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return []
+    names = {line.split(",")[0].replace("\\", "").strip() for line in out.splitlines()}
+    return sorted((n for n in names if n and not NOT_TEXT.search(n)), key=str.lower)
 # Window class Hyprland sees, for terminals whose class is not their command name.
 CLASSES = {"alacritty": "Alacritty", "konsole": "org.kde.konsole", "gnome-terminal": "org.gnome.Terminal",
            "tilix": "com.gexperts.Tilix", "wezterm": "org.wezfurlong.wezterm", "xterm": "XTerm",
@@ -407,29 +426,114 @@ def apply_qterminal(s):
     os.makedirs(os.path.dirname(QT_SCHEME), exist_ok=True)
     with open(QT_SCHEME, "w") as f:
         f.write(qterminal_scheme(s))
-    if not os.path.exists(QT_BEFORE):
-        os.makedirs(core.OWN, exist_ok=True)
-        with open(QT_BEFORE, "w") as f:
-            json.dump({key: _qt_get(key) for key in QT_KEYS}, f)
     want = {"colorScheme": QT_SCHEME_NAME, "TerminalTransparency": str(round((1 - s["term_opacity"]) * 100))}
+    if s["term_font"]:
+        want.update(fontFamily=s["term_font"], fontSize=str(int(s["term_font_size"])))
+    before = _load(QT_BEFORE)
+    if any(key not in before for key in want):  # remember what each key was before we first set it
+        before = dict({key: _qt_get(key) for key in want}, **before)
+        _save(QT_BEFORE, before)
+    if not s["term_font"] and "fontFamily" in before:  # we set the font earlier: give it its own back
+        want.update({k: before.pop(k) for k in ("fontFamily", "fontSize") if before.get(k) is not None})
+        before.pop("fontFamily", None), before.pop("fontSize", None)
+        _save(QT_BEFORE, before)
     if all(_qt_get(k) == v for k, v in want.items()):
         return []
     _qt_set(want)
-    return ["Terminal: QTerminal background %s, opacity %d%%. Open a new QTerminal window to see it."
-            % (s["term_background"], round(s["term_opacity"] * 100))]
+    return ["Terminal: QTerminal background %s, opacity %d%%%s. Open a new QTerminal window to see it."
+            % (s["term_background"], round(s["term_opacity"] * 100),
+               ", font %s %d" % (s["term_font"], s["term_font_size"]) if s["term_font"] else "")]
+
+
+def _load(path):
+    try:
+        with open(path) as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else {}
+    except ValueError:  # an older version kept just the scheme name here
+        with open(path) as f:
+            return {"colorScheme": f.read().strip()}
+    except OSError:
+        return {}
+
+
+def _save(path, data):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w") as f:
+        json.dump(data, f)
+
+
+def _xfconf(prop, value=None, kind="string", reset=False):
+    cmd = ["xfconf-query", "-c", "xfce4-terminal", "-p", prop]
+    if reset:
+        cmd.append("-r")
+    elif value is not None:
+        cmd += ["-n", "-t", kind, "-s", value]
+    try:
+        out = subprocess.run(cmd, capture_output=True, text=True, timeout=10)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return out.stdout.strip() if out.returncode == 0 else None
+
+
+def apply_font(s):
+    """The Terminal tab's font in Xfce Terminal or Kitty when it is the default terminal (QTerminal: above).
+    Returns log lines."""
+    name, font = terminal_command(s), s["term_font"]
+    log = []
+    if name == "xfce4-terminal" and font and shutil.which("xfconf-query"):
+        if not os.path.exists(XFT_BEFORE):
+            _save(XFT_BEFORE, {"/font-use-system": _xfconf("/font-use-system"), "/font-name": _xfconf("/font-name")})
+        _xfconf("/font-use-system", "false", "bool")
+        _xfconf("/font-name", "%s %d" % (font, s["term_font_size"]))
+        log.append("Terminal: Xfce Terminal font %s %d." % (font, s["term_font_size"]))
+    elif os.path.exists(XFT_BEFORE):
+        remove_font(kitty=False)
+    if name == "kitty" and font:
+        os.makedirs(os.path.dirname(KITTY_OURS), exist_ok=True)
+        with open(KITTY_OURS, "w") as f:
+            f.write("# Written by lazy-kali-ricer (Terminal tab).\nfont_family %s\nfont_size %d\n"
+                    % (font, s["term_font_size"]))
+        try:
+            with open(KITTY_CONF) as f:
+                text = f.read()
+        except OSError:
+            text = ""
+        if KITTY_INCLUDE not in text:  # last, so it wins over the font lines above it
+            with open(KITTY_CONF, "a") as f:
+                f.write(("\n" if text and not text.endswith("\n") else "") + KITTY_INCLUDE + "\n")
+        log.append("Terminal: Kitty font %s %d." % (font, s["term_font_size"]))
+    elif os.path.exists(KITTY_OURS):
+        remove_font(xfce=False)
+    return log
+
+
+def remove_font(xfce=True, kitty=True):
+    """Undo apply_font(): Xfce Terminal's own font settings back, Kitty's include line and file gone."""
+    if xfce and os.path.exists(XFT_BEFORE):
+        for prop, value in _load(XFT_BEFORE).items():
+            if value is None:
+                _xfconf(prop, reset=True)
+            else:
+                _xfconf(prop, value, "bool" if prop == "/font-use-system" else "string")
+        os.remove(XFT_BEFORE)
+    if kitty and os.path.exists(KITTY_OURS):
+        try:
+            with open(KITTY_CONF) as f:
+                lines = [l for l in f.read().splitlines(True) if l.strip() not in KITTY_INCLUDE.split("\n")]
+            with open(KITTY_CONF, "w") as f:
+                f.writelines(lines)
+        except OSError:
+            pass
+        os.remove(KITTY_OURS)
 
 
 def remove_qterminal():
     """Undo apply_qterminal(): QTerminal's own settings back, our scheme file gone."""
     if os.path.exists(QT_BEFORE):
-        try:
-            with open(QT_BEFORE) as f:
-                before = json.load(f)
-        except ValueError:  # written by an older version: just the scheme name
-            with open(QT_BEFORE) as f:
-                before = {"colorScheme": f.read().strip()}
+        before = {k: v for k, v in _load(QT_BEFORE).items() if v is not None}
         if _qt_get("colorScheme") == QT_SCHEME_NAME:
-            _qt_set({k: v for k, v in before.items() if v is not None} or {"colorScheme": "Kali-Dark"})
+            _qt_set(before or {"colorScheme": "Kali-Dark"})
     elif _qt_get("colorScheme") == QT_SCHEME_NAME:
         _qt_set({"colorScheme": "Kali-Dark"})
     for path in (QT_SCHEME, QT_BEFORE):
@@ -443,7 +547,7 @@ def apply(s):
     opacity reach the default terminal whether or not the colour box is ticked.
     Returns log lines."""
     short = lambda p: p.replace(core.HOME, "~")
-    qt = apply_qterminal(s)
+    qt = apply_qterminal(s) + apply_font(s)
     needs_codes = s["term_colours"] or terminal_command(s) not in ("", "qterminal")  # background via OSC 11
     if not (s["term_banner"] or needs_codes):
         shutil.rmtree(DIR, ignore_errors=True)

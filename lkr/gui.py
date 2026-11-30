@@ -563,6 +563,19 @@ class Ricer(Gtk.Window):
         row.pack_start(self.base_note, False, False, 0)
         page.pack_start(row, False, False, 0)
 
+        self.head(page, "Essential fonts")
+        self.note(page, "Names in Discord, or text on web pages, that show as empty boxes or not at all use characters "
+                        "no installed font has: fancy maths letters, symbols, rare and old scripts. These fonts cover "
+                        "almost all of them, with Unifont as a last resort. Quit Discord fully (also from the tray) and "
+                        "open it again afterwards.")
+        row = Gtk.Box(spacing=8)
+        self.fonts_button = Gtk.Button(label="Install essential fonts")
+        self.fonts_button.connect("clicked", self.on_fonts)
+        row.pack_start(self.fonts_button, False, False, 0)
+        self.fonts_note = Gtk.Label(xalign=0, wrap=True)
+        row.pack_start(self.fonts_note, False, False, 0)
+        page.pack_start(row, False, False, 0)
+
         self.head(page, "Vencord on Discord")
         self.note(page, "Vencord adds plugins and themes to the official Discord app. Discord downloads itself the "
                         "first time it opens, so: install Discord above, open it once, close it, then add Vencord. "
@@ -612,6 +625,28 @@ class Ricer(Gtk.Window):
         self.catalog.show_all()
         self.fill_vencord()
         self.fill_base()
+        self.fill_fonts()
+
+    def fill_fonts(self):
+        missing = core.missing_fonts()
+        self.fonts_button.set_sensitive(bool(missing))
+        self.fonts_note.set_text("Missing: %s" % ", ".join(missing) if missing else "All installed  ✓")
+
+    def on_fonts(self, button):
+        packages = core.missing_fonts()
+        names = ", ".join(packages)
+
+        def work(say):
+            say("Installing %s … (enter your password in the dialog)" % names)
+            return core.install_fonts(packages)
+
+        def done(ok):
+            self.fill_fonts()
+            self.status.set_text("Fonts installed. Quit Discord fully (also from the tray) and other open apps, then "
+                                 "open them again." if ok else "Install cancelled or failed: %s" % names)
+            return self.status.get_text(), not ok
+
+        self.job(button, "Installing essential fonts", work, done)
 
     def fill_base(self):
         missing = core.missing_base()
@@ -1833,6 +1868,30 @@ class Ricer(Gtk.Window):
         see.connect("value-changed", lambda w: self.s.__setitem__("term_opacity", round(w.get_value()) / 100))
         box.pack_start(see, False, False, 0)
         box.pack_start(recolour, False, False, 0)
+        page.pack_start(box, False, False, 0)
+
+        box = Gtk.Box(spacing=8)
+        own = "Terminal's own font"
+        face = Gtk.ComboBoxText()
+        face.append(own, own)
+        fonts = term.mono_fonts()
+        if self.s["term_font"] and self.s["term_font"] not in fonts:
+            fonts.insert(0, self.s["term_font"])
+        for name in fonts:
+            face.append(name, name)
+        face.set_active_id(self.s["term_font"] or own)
+        face.connect("changed", lambda w: self.s.__setitem__("term_font", "" if w.get_active_id() == own else w.get_active_id()))
+        size = Gtk.SpinButton.new_with_range(6, 32, 1)
+        size.set_value(int(self.s["term_font_size"]))
+        size.connect("value-changed", lambda w: self.s.__setitem__("term_font_size", int(w.get_value())))
+        box.pack_start(Gtk.Label(label="Font"), False, False, 0)
+        box.pack_start(face, False, False, 0)
+        box.pack_start(Gtk.Label(label="Size"), False, False, 0)
+        box.pack_start(size, False, False, 0)
+        hint = Gtk.Label(label="QTerminal, Xfce Terminal and Kitty. Other terminals keep the font set in their own settings.",
+                         xalign=0, wrap=True)
+        hint.get_style_context().add_class("dim-label")
+        box.pack_start(hint, False, False, 0)
         page.pack_start(box, False, False, 0)
 
         self.head(page, "Preview")

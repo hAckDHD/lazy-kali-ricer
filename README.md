@@ -80,6 +80,10 @@ sharing (the Hyprland portal and PipeWire, for Discord, browsers and OBS) and fo
 script and emoji (Noto), so chat apps show text instead of empty boxes. Installed with an older
 version? **Get apps → Install missing desktop packages** adds what your setup lacks.
 
+**Names in Discord (or text on web pages) showing as boxes or missing?** **Get apps → Install
+essential fonts** (or `lazy-kali-ricer fonts`) adds fonts for maths letters, symbols, rare and old
+scripts, and Unifont as a last resort. Quit Discord fully, also from the tray, and open it again.
+
 **Screen-share previews:** when an app asks to share the screen, the picker shows a live picture of
 each screen and window (and a Region button) instead of Hyprland's list of names. It is
 `~/.config/hypr/scripts/share-picker.py`, set in `~/.config/hypr/xdph.conf`; an older setup gets it
@@ -365,6 +369,8 @@ starting other programs (about 20 ms). Works in bash and zsh, in any terminal wi
   window rule, which fades the whole window.
 - **Terminal colours** (optional): text in the primary colour and cursor in the accent colour, set
   when the terminal opens (QTerminal: in its scheme).
+- **Terminal font**: any installed monospace font and a size, for QTerminal, Xfce Terminal and Kitty.
+  "Terminal's own font" leaves it alone (and gives back the one it had).
 
 Apply adds three lines to the end of `~/.zshrc` and `~/.bashrc`; nothing else in them changes.
 Turn the banner and the terminal colours off and Apply to remove the lines. The preview in the tab
