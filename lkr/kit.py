@@ -447,6 +447,147 @@ def install_tools(folder, say=lambda text, part=None: None):
     return log or ["Nothing to install: %s is empty or missing." % os.path.join(folder, "tools.txt").replace(core.HOME, "~")]
 
 
+# ---------- cloned repositories ----------
+# clones.txt: every git checkout found under ~, one per line as "path under home<TAB>origin url".
+# Scan lists them; restore clones each back to that same path, from the same remote it was pulled
+# from. Unlike tools.txt (which only knows ~/tools and always clones there), this keeps each repo's
+# real location, so a reinstall can put everything back where it was.
+CLONES = "clones.txt"
+
+
+def _is_checkout(path):
+    """A git checkout keeps its state in a .git entry: a folder normally, a file for a submodule or worktree."""
+    dot = os.path.join(path, ".git")
+    return os.path.isdir(dot) or os.path.isfile(dot)
+
+
+def _origin(path):
+    """The origin remote URL of the checkout at path, or "" when it has none (nothing to put it back from)."""
+    ok, url = _run("git", "-C", path, "remote", "get-url", "origin")
+    return url.strip() if ok else ""
+
+
+def scan_clones(say=lambda text: None):
+    """Walk the home folder and return [(path under ~, origin url)] for every git checkout that has an
+    origin remote, sorted by path. Stays on the home filesystem, so mounted drives (backups, USBs) are
+    left alone, and never descends into a .git folder's internals. Nested repositories and submodules
+    are included. say(text) is told how far along it is."""
+    home = core.HOME
+    try:
+        root_dev = os.stat(home).st_dev
+    except OSError:
+        return []
+    found, walked = [], 0
+    for base, dirs, _files in os.walk(home):
+        if base != home and _is_checkout(base):
+            url = _origin(base)
+            if url:
+                found.append((os.path.relpath(base, home), url))
+        keep = []
+        for d in dirs:
+            full = os.path.join(base, d)
+            if d == ".git":
+                continue  # a checkout is found by its .git entry; there are no repositories inside one
+            try:
+                if os.path.islink(full) or os.stat(full).st_dev != root_dev:
+                    continue  # a symlink, or a separate mount (another drive): do not cross it
+            except OSError:
+                continue
+            keep.append(d)
+        dirs[:] = sorted(keep)
+        walked += 1
+        if walked % 200 == 0:
+            say("Scanning … %d folders, %d repositories so far" % (walked, len(found)))
+    return sorted(found)
+
+
+def _clone_path(rel):
+    """The absolute path a clones.txt entry restores to, or None if it would land outside the home folder."""
+    dest = os.path.normpath(os.path.join(core.HOME, rel))
+    return dest if dest == core.HOME or dest.startswith(core.HOME + os.sep) else None
+
+
+def read_clones(folder):
+    """clones.txt as [(path under ~, url)]. Tab-separated so paths may hold spaces; comments and blanks,
+    entries without a remote, and any path that would escape the home folder are dropped."""
+    rows = []
+    try:
+        with open(os.path.join(folder, CLONES)) as f:
+            for line in f:
+                if not line.strip() or line.lstrip().startswith("#"):
+                    continue
+                rel, _, url = line.rstrip("\n").partition("\t")
+                rel, url = rel.strip(), url.strip()
+                if rel and url and _clone_path(rel):
+                    rows.append((rel, url))
+    except OSError:
+        pass
+    return rows
+
+
+def count_clones(folder):
+    return len(read_clones(folder))
+
+
+def save_clones(folder, rows):
+    """Write clones.txt in the kit folder. Returns the number written."""
+    os.makedirs(folder, exist_ok=True)
+    with open(os.path.join(folder, CLONES), "w") as f:
+        f.write("# Git checkouts found under your home folder: path under ~, a tab, then where it was cloned from.\n")
+        f.write("# \"Restore clones\" clones each one back to that path from that URL.\n")
+        for rel, url in rows:
+            f.write("%s\t%s\n" % (rel, url))
+    return len(rows)
+
+
+def restore_clones(folder, decide, say=lambda text, part=None: None):
+    """Clone every repository in clones.txt back to its path under ~, from its URL. When a path already
+    exists, decide(rel, url, kind) chooses what to do -- kind is "repo" (already a checkout, so an update
+    is possible) or "other" (a file or non-git folder) -- returning "skip", "pull" or "overwrite".
+    Overwrite deletes what is there first. Returns log lines."""
+    rows = read_clones(folder)
+    if not rows:
+        return ["No clones.txt in the kit yet, or it is empty. Press \"Scan this machine\" first."]
+    cloned = pulled = skipped = failed = 0
+    log, total = [], len(rows)
+    for i, (rel, url) in enumerate(rows):
+        dest = _clone_path(rel)
+        say("%s …" % rel, i / total)
+        if os.path.lexists(dest):
+            kind = "repo" if _is_checkout(dest) else "other"
+            action = decide(rel, url, kind) or "skip"
+            if action == "skip":
+                skipped += 1
+                continue
+            if action == "pull":
+                if kind != "repo":
+                    log.append("Skipped %s: something that is not a git checkout is there." % rel)
+                    skipped += 1
+                    continue
+                ok, out = _run("git", "-C", dest, "pull", "--ff-only")
+                pulled += ok
+                failed += not ok
+                if not ok:
+                    log.append("Could not update %s: %s" % (rel, _tail(out)))
+                continue
+            try:  # overwrite
+                if os.path.isdir(dest) and not os.path.islink(dest):
+                    shutil.rmtree(dest)
+                else:
+                    os.remove(dest)
+            except OSError as e:
+                log.append("Could not replace %s: %s" % (rel, e))
+                failed += 1
+                continue
+        os.makedirs(os.path.dirname(dest), exist_ok=True)
+        ok, out = _run("git", "clone", "--", url, dest)
+        cloned += ok
+        failed += not ok
+        if not ok:
+            log.append("Could not clone %s from %s: %s" % (rel, url, _tail(out)))
+    return ["Cloned %d, updated %d, skipped %d, failed %d." % (cloned, pulled, skipped, failed)] + log
+
+
 # ---------- the kit on GitHub ----------
 # upload() and download() talk to the person through `ui`, an object with:
 #   say(text)              progress line
