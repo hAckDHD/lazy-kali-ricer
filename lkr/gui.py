@@ -127,6 +127,7 @@ class Ricer(Gtk.Window):
         super().__init__(title="lazy-kali-ricer")
         self.set_default_size(760, 640)
         self.set_border_width(12)
+        self.set_icon_name("lazy-kali-ricer")  # the menu icon, installed by install.sh and Apply
         self.progress = None  # the Progress window of the job running now
         self.s = core.load()
         self.loading = True  # widgets are being filled: do not treat it as the user editing
@@ -137,7 +138,7 @@ class Ricer(Gtk.Window):
         outer.pack_start(book, True, True, 0)
         for title, build in (("Apps", self.page_apps), ("Displays", self.page_displays), ("Shortcuts", self.page_shortcuts),
                              ("Get apps", self.page_get_apps), ("Browsers & tools", self.page_kit), ("Sync devices", self.page_sync),
-                             ("Theme", self.page_theme), ("Wallpaper", self.page_wallpaper),
+                             ("Theme", self.page_theme), ("Wallpaper", self.page_wallpaper), ("App icon", self.page_icon),
                              ("Bar", self.page_bar), ("Terminal", self.page_terminal), ("File manager", self.page_fm),
                              ("Clipboard", self.page_clipboard), ("Update & debug", self.page_debug),
                              ("Uninstall", self.page_uninstall)):
@@ -2043,6 +2044,57 @@ class Ricer(Gtk.Window):
             self.thumb.set_from_pixbuf(GdkPixbuf.Pixbuf.new_from_file_at_size(self.s["wallpaper_image"], 520, 300))
         except GLib.Error:
             self.thumb.clear()
+
+    # ----- App icon -----
+    def page_icon(self, page):
+        self.note(page, "The icon lazy-kali-ricer has in the app menu (Super+Space) and on its window. "
+                        "The sock mascot is the default; pick an SVG or PNG of your own to use instead. "
+                        "Press Apply to install it.")
+        g = self.grid(page)
+        chooser = Gtk.FileChooserButton(title="Choose an icon", hexpand=True)
+        images = Gtk.FileFilter()
+        images.set_name("SVG or PNG")
+        for pattern in ("*.svg", "*.SVG", "*.png", "*.PNG"):
+            images.add_pattern(pattern)
+        chooser.add_filter(images)
+        if self.s["menu_icon"] and os.path.isfile(self.s["menu_icon"]):
+            chooser.set_filename(self.s["menu_icon"])
+        else:
+            pictures = GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_PICTURES)
+            if pictures:
+                chooser.set_current_folder(pictures)
+        default = Gtk.Button(label="Use default")
+        self.row(g, 0, "Icon file", chooser)
+        g.attach(default, 2, 0, 1, 1)
+        self.icon_name = Gtk.Label(xalign=0, wrap=True, selectable=True)
+        self.icon_name.get_style_context().add_class("dim-label")
+        page.pack_start(self.icon_name, False, False, 0)
+        self.icon_preview = Gtk.Image()
+        page.pack_start(self.icon_preview, False, False, 12)
+
+        def picked(w):
+            self.s["menu_icon"] = w.get_filename() or ""
+            self.show_icon()
+
+        def reset(_b):
+            self.s["menu_icon"] = ""
+            chooser.unselect_all()
+            self.show_icon()
+
+        chooser.connect("file-set", picked)
+        default.connect("clicked", reset)
+        self.show_icon()
+
+    def show_icon(self):
+        path = core.icon_file(self.s)
+        is_default = path == core.DEFAULT_ICON
+        self.icon_name.set_text("Default: the sock mascot" if is_default else path.replace(core.HOME, "~"))
+        if self.s["menu_icon"] and is_default:
+            self.icon_name.set_text("Not an .svg or .png file, or it is gone: the default will be used.")
+        try:
+            self.icon_preview.set_from_pixbuf(GdkPixbuf.Pixbuf.new_from_file_at_size(path, 160, 160))
+        except GLib.Error:
+            self.icon_preview.set_from_icon_name("image-missing", Gtk.IconSize.DIALOG)
 
     # ----- Bar -----
     def page_bar(self, page):

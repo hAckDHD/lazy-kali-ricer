@@ -217,11 +217,24 @@ end
 -- Bar drop-down panels (scripts/panel.py: network, bluetooth): float under the bar's right end.
 hl.window_rule({
     name  = "rice-panel",
-    match = { class = "rice-panel" },
+    match = { class = "^rice-panel$", title = "^rice-panel$" },
 
     float       = true,
     pin         = true,
     move        = "monitor_w-window_w-12 72",
+    border_size = 0,
+    no_shadow   = true,
+    animation   = "fade",
+})
+
+-- The calendar panel (panel.py calendar, opened by clicking the clock): centred under the clock.
+hl.window_rule({
+    name  = "rice-calendar",
+    match = { class = "^rice-panel$", title = "^rice-calendar$" },
+
+    float       = true,
+    pin         = true,
+    move        = "monitor_w*0.5-window_w*0.5 72",
     border_size = 0,
     no_shadow   = true,
     animation   = "fade",
@@ -353,7 +366,7 @@ bind("SUPER + mouse:272", hl.dsp.window.drag(),   "Drag to move window",   { mou
 bind("SUPER + mouse:273", hl.dsp.window.resize(), "Drag to resize window", { mouse = true })
 
 -- Click anywhere outside an open menu or bar panel to dismiss it (wofi menus are layers,
--- the network/bluetooth panels are windows). Non-consuming, so the click still reaches
+-- the network/bluetooth/calendar panels are windows). Non-consuming, so the click still reaches
 -- whatever is under the pointer.
 hl.bind("mouse:272", function()
     local boxes = {}

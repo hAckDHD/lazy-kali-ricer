@@ -40,8 +40,9 @@
     },
 
     "clock": {
+        "on-click": "~/.config/hypr/scripts/panel.py calendar",   // panel: month calendar; click off or Esc closes it
         "format": "<span color='__LKR_ACCENT__'>\uf017</span>  <span color='__LKR_PRIMARY__'>{:%a %d %b   %H:%M}</span>",
-        "tooltip-format": "<tt><big>{calendar}</big></tt>"
+        "tooltip-format": "{:%A %d %B %Y}"   // the full calendar opens on click instead
     },
 
     "bluetooth": {

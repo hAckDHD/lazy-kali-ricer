@@ -170,6 +170,11 @@ WEBAPPS = {
 WEBAPP_BROWSERS = ["brave-browser", "chromium", "google-chrome"]  # the ones with an --app window mode
 LAUNCHERS = os.path.join(HOME, ".local", "share", "applications")
 MENU = os.path.join(LAUNCHERS, "lazy-kali-ricer.desktop")  # our own menu entry, written by install.sh
+# Its icon, by name from the user's icon theme: an SVG (the default, the sock mascot in art/) or a PNG.
+ICON_THEME = os.path.join(HOME, ".local", "share", "icons", "hicolor")
+DEFAULT_ICON = os.path.join(REPO, "art", "lazy-kali-ricer.svg")
+MENU_ICONS = {".svg": os.path.join(ICON_THEME, "scalable", "apps", "lazy-kali-ricer.svg"),
+              ".png": os.path.join(ICON_THEME, "256x256", "apps", "lazy-kali-ricer.png")}  # GTK scales any size
 # Icon-theme names to try for a package, best first, when the package name itself is not one.
 ICONS = {"spotify-client": "spotify-client spotify", "web:amazon-music": "amazon-music amazon multimedia-audio-player",
          "web:youtube-music": "youtube-music youtube multimedia-audio-player",
@@ -798,7 +803,7 @@ def defaults():
              wallpaper_dir="", wallpaper_minutes=10,
              clip_enabled=True, clip_max=200, clip_images=True, clip_skip_sensitive=False, clip_wipe_login=False,
              keys_on_login=True, shortcuts=[], monitors=[], debug=False, kb_layout=detect_kb_layout(),
-             bar_items={name: True for name, _ in BAR_ITEMS})
+             bar_items={name: True for name, _ in BAR_ITEMS}, menu_icon="")  # "" = the default icon
     s["apps"] = default_apps(detect_apps())
     from . import fm, hdmiaudio, term
 
@@ -1009,6 +1014,36 @@ def _flameshot(s):
     return path if created else None
 
 
+def icon_file(s):
+    """The image chosen for the menu icon, or the default when none is chosen or it has gone."""
+    chosen = s.get("menu_icon", "")
+    if chosen and os.path.isfile(chosen) and os.path.splitext(chosen)[1].lower() in MENU_ICONS:
+        return chosen
+    return DEFAULT_ICON
+
+
+def install_icon(s):
+    """Put the chosen menu icon in the icon theme under our name. Returns log lines."""
+    src = icon_file(s)
+    ext = os.path.splitext(src)[1].lower()
+    for kind, path in MENU_ICONS.items():
+        if kind != ext and os.path.exists(path):
+            os.remove(path)  # an old icon of the other kind would win the lookup
+    os.makedirs(os.path.dirname(MENU_ICONS[ext]), exist_ok=True)
+    shutil.copyfile(src, MENU_ICONS[ext])
+    # A stale cache hides the new file from menus: rebuild it, or drop it when the tool is missing.
+    if not shutil.which("gtk-update-icon-cache") or subprocess.run(
+            ["gtk-update-icon-cache", "-q", "-f", "-t", ICON_THEME], capture_output=True).returncode != 0:
+        try:
+            os.remove(os.path.join(ICON_THEME, "icon-theme.cache"))
+        except OSError:
+            pass
+    lines = ["Menu icon: %s" % ("default" if src == DEFAULT_ICON else src.replace(HOME, "~"))]
+    if s.get("menu_icon") and src == DEFAULT_ICON:
+        lines.append("The chosen icon %s is missing or not .svg/.png; used the default." % s["menu_icon"])
+    return lines
+
+
 def apply(s):
     """Save settings, write every config file, reload the running session. Returns log lines."""
     save(s)
@@ -1063,6 +1098,7 @@ def apply(s):
     log += term.apply(s)
     log += fm.apply(s)
     log += hdmiaudio.apply(s)
+    log += install_icon(s)
 
     missing = [b for b in NEEDED + (["flameshot"] if s["apps"]["screenshot"] == "flameshot" else []) if not shutil.which(b)]
     if missing:
@@ -1126,6 +1162,9 @@ def uninstall_items():
         items.append(dict(kind="path", target=COMMAND, label="Delete the command %s" % short(COMMAND), on=True))
     if os.path.exists(MENU):
         items.append(dict(kind="path", target=MENU, label="Delete the menu entry %s" % short(MENU), on=True))
+    for icon in MENU_ICONS.values():
+        if os.path.exists(icon):
+            items.append(dict(kind="path", target=icon, label="Delete the menu icon %s" % short(icon), on=True))
     if os.path.isdir(CACHE):
         items.append(dict(kind="path", target=CACHE, label="Delete debug logs and reports in %s" % short(CACHE), on=True))
     from . import term as _term

@@ -4,9 +4,11 @@
   panel.py network     Ethernet section (switch per device) and Wi-Fi section
                        (radio switch + nearby networks, click one to join).
   panel.py bluetooth   Bluetooth power switch + paired devices (switch = connected).
+  panel.py calendar    Month calendar under the clock, today marked.
 
 Running it again while a panel is open closes that panel. Esc closes it too.
 """
+import datetime
 import os
 import re
 import signal
@@ -21,6 +23,10 @@ gi.require_version("Gdk", "3.0")
 from gi.repository import Gdk, GLib, Gtk  # noqa: E402
 
 APP_ID = "rice-panel"  # Hyprland window rule matches this class
+BT_HEIGHT = 520        # Bluetooth panel height in px (see Panel.__init__)
+MODES = ("network", "bluetooth", "calendar")
+WIDTH = {"calendar": 340}  # panel width in px; 440 when not listed
+TITLE = {"calendar": "rice-calendar"}  # a second window rule matches this title and centres it under the clock
 PIDFILE = os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "rice-panel.pid")
 
 CSS = b"""
@@ -51,6 +57,14 @@ entry { background: #15181c; border: 1px solid __LKR_ACCENT__; border-radius: 8p
 button { background: __LKR_PRIMARY__; border: none; border-radius: 8px; padding: 6px 12px; }
 button label { color: #0a0f0b; font-weight: bold; }
 scrolledwindow { border: none; }
+calendar { background: transparent; border: none; padding: 4px; }
+calendar.header { background: transparent; border: none; }
+calendar.button { background: transparent; color: __LKR_ACCENT__; }
+calendar.button:hover { color: __LKR_PRIMARY__; }
+calendar:indeterminate { color: #4a5149; }
+calendar.highlight { color: __LKR_ACCENT__; font-weight: bold; }
+calendar:selected { background: __LKR_PRIMARY__; color: #0a0f0b; border-radius: 8px; }
+.today { color: __LKR_PRIMARY__; font-size: 18px; font-weight: bold; }
 """
 
 
@@ -84,15 +98,20 @@ def label(text, cls=None, xalign=0.0):
 
 class Panel(Gtk.Window):
     def __init__(self, mode):
-        super().__init__(title=APP_ID)
+        super().__init__(title=TITLE.get(mode, APP_ID))
         self.mode = mode
+        self.width = WIDTH.get(mode, 440)
         self.busy = False
         self.scanning = False        # Bluetooth discovery running?
         self.scan_proc = None        # the `bluetoothctl scan on` process kept alive while scanning
         self.scan_timer = 0          # GLib source id that redraws found devices
         self.set_decorated(False)
         self.set_resizable(False)
-        self.set_default_size(440, -1)
+        self.set_default_size(self.width, -1)
+        if mode == "bluetooth":
+            # Fixed height: Hyprland grows a floating window from its centre, so a panel that
+            # resized as the scan found devices would creep up over the bar. The list scrolls instead.
+            self.set_size_request(440, BT_HEIGHT)
         self.set_app_paintable(True)
         visual = self.get_screen().get_rgba_visual()
         if visual:
@@ -124,11 +143,26 @@ class Panel(Gtk.Window):
         self.refresh()
 
     def refresh(self):
+        # Keep the device list where the user scrolled it: the scan redraws every 2 s.
+        pos = self.scroll.get_vadjustment().get_value() if getattr(self, "scroll", None) else 0
+        self.scroll = None
         for child in self.box.get_children():
             self.box.remove(child)
-        (self.build_network if self.mode == "network" else self.build_bluetooth)()
+        getattr(self, "build_" + self.mode)()
         self.box.show_all()
-        self.resize(440, 1)
+        if self.mode != "bluetooth":
+            self.resize(self.width, 1)
+        if self.scroll and pos:
+            adj = self.scroll.get_vadjustment()
+            GLib.idle_add(lambda: adj.set_value(min(pos, adj.get_upper() - adj.get_page_size())) and False)
+
+    def scroll_area(self):
+        """A vertical box inside a scrolled window that fills the rest of the panel."""
+        inner = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        self.scroll = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER, vexpand=True)
+        self.scroll.add(inner)
+        self.box.pack_start(self.scroll, True, True, 0)
+        return inner
 
     def header(self, title, state=None, on_toggle=None):
         row = Gtk.Box(spacing=10)
@@ -284,7 +318,15 @@ class Panel(Gtk.Window):
 
     # ----- bluetooth -----
     def build_bluetooth(self):
-        powered = "Powered: yes" in run("bluetoothctl", "show")[1]
+        # With bluetoothd stopped (Kali ships it disabled) every bluetoothctl call just waits,
+        # so check the service first and let the switch start it.
+        if run("systemctl", "is-active", "--quiet", "bluetooth")[0] != 0:
+            self.stop_scan()
+            self.header("  Bluetooth", False, lambda want: want and self.act(
+                "bash", "-c", "pkexec systemctl enable --now bluetooth && sleep 1 && bluetoothctl power on"))
+            self.box.pack_start(label("Bluetooth service is stopped. Turn on to start it.", "off"), False, False, 0)
+            return
+        powered = "Powered: yes" in run("bluetoothctl", "show", timeout=5)[1]
         self.header("  Bluetooth", powered,
                     lambda want: self.act("bluetoothctl", "power", "on" if want else "off"))
         if not powered:
@@ -299,29 +341,53 @@ class Panel(Gtk.Window):
         paired_macs = {mac for mac, _ in paired}
 
         self.scan_header("Paired devices")
+        body = self.scroll_area()  # paired + nearby devices scroll; the header and Scan button stay put
         for mac, name in paired:
             on = mac in connected
             sw = self.switch(on, lambda want, m=mac: self.act("bluetoothctl", "connect" if want else "disconnect", m))
-            self.box.pack_start(self.card(name, "Connected" if on else "Not connected", "on" if on else "sub", sw),
-                                False, False, 0)
+            body.pack_start(self.card(name, "Connected" if on else "Not connected", "on" if on else "sub", sw),
+                            False, False, 0)
         if not paired:
-            self.box.pack_start(label("No paired devices", "sub"), False, False, 0)
+            body.pack_start(label("No paired devices", "sub"), False, False, 0)
 
         if self.scanning:  # new devices found by the running scan, not yet paired
-            self.box.pack_start(Gtk.Separator(), False, False, 0)
-            self.header("Nearby — scanning …")
+            body.pack_start(Gtk.Separator(), False, False, 0)
+            body.pack_start(label("Nearby — scanning …", "section"), False, False, 0)
             nearby = [(mac, name) for mac, name in bt_devices() if mac not in paired_macs]
             for mac, name in nearby:
                 btn = Gtk.Button(label="Pair")
                 btn.connect("clicked", lambda _b, m=mac: self.pair(m))
-                self.box.pack_start(self.card(name or mac, mac, "sub", btn), False, False, 0)
+                body.pack_start(self.card(name or mac, mac, "sub", btn), False, False, 0)
             if not nearby:
-                self.box.pack_start(label("Searching for devices …", "sub"), False, False, 0)
+                body.pack_start(label("Searching for devices …", "sub"), False, False, 0)
+
+    # ----- calendar -----
+    def build_calendar(self):
+        today = datetime.date.today()
+        self.box.pack_start(label(today.strftime("%A"), "section"), False, False, 0)
+        self.box.pack_start(label(today.strftime("%-d %B %Y"), "today"), False, False, 0)
+        self.box.pack_start(Gtk.Separator(), False, False, 0)
+        cal = Gtk.Calendar()
+        cal.set_display_options(Gtk.CalendarDisplayOptions.SHOW_HEADING | Gtk.CalendarDisplayOptions.SHOW_DAY_NAMES
+                                | Gtk.CalendarDisplayOptions.SHOW_WEEK_NUMBERS)
+
+        def mark(c):  # bold today only while its month is shown (Gtk months count from 0)
+            c.clear_marks()
+            year, month, _day = c.get_date()
+            if (year, month + 1) == (today.year, today.month):
+                c.mark_day(today.day)
+
+        cal.connect("month-changed", mark)
+        mark(cal)
+        self.box.pack_start(cal, False, False, 0)
+        back = Gtk.Button(label="Today", halign=Gtk.Align.END)
+        back.connect("clicked", lambda _b: (cal.select_month(today.month - 1, today.year), cal.select_day(today.day)))
+        self.box.pack_start(back, False, False, 0)
 
 
 def main():
     mode = sys.argv[1] if len(sys.argv) > 1 else ""
-    if mode not in ("network", "bluetooth"):
+    if mode not in MODES:
         sys.exit(__doc__)
     # Second click on the bar item closes the open panel instead of stacking another.
     try:

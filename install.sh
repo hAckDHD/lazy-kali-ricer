@@ -26,6 +26,12 @@ else
     say "apt not found. Install these yourself, then re-run: $PKGS"
 fi
 
+# Kali ships bluetoothd disabled; the bar's Bluetooth panel needs it running.
+if systemctl list-unit-files bluetooth.service >/dev/null 2>&1; then
+    say "Enabling the Bluetooth service…"
+    sudo systemctl enable --now bluetooth || say "Could not start bluetooth.service; skipped."
+fi
+
 # Login entry "Hyprland (lazy-kali-ricer)": starts Hyprland only once the login screen has handed
 # the session over. Started earlier (as LightDM does with the stock entry), Hyprland misses the
 # keyboard and mouse. See session/lkr-start-hyprland.
@@ -37,6 +43,14 @@ mkdir -p "$HOME/.local/bin"
 ln -sf "$REPO/lazy-kali-ricer" "$HOME/.local/bin/lazy-kali-ricer"
 say "Command added: ~/.local/bin/lazy-kali-ricer"
 
+# App icon, installed into the user's icon theme so menus find it by name. The default is the sock
+# mascot; one picked in the GUI's App icon tab (installed on Apply) is left alone.
+ICONS="${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor"
+if [ ! -e "$ICONS/scalable/apps/lazy-kali-ricer.svg" ] && [ ! -e "$ICONS/256x256/apps/lazy-kali-ricer.png" ]; then
+    install -D -m 644 "$REPO/art/lazy-kali-ricer.svg" "$ICONS/scalable/apps/lazy-kali-ricer.svg"
+fi
+command -v gtk-update-icon-cache >/dev/null && gtk-update-icon-cache -q -f -t "$ICONS" 2>/dev/null || true
+
 # App menu entry, so the launcher (Super+Space) and other desktops' menus find it.
 APPS="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
 mkdir -p "$APPS"
@@ -47,7 +61,7 @@ Name=lazy-kali-ricer
 GenericName=Desktop setup
 Comment=Set up Hyprland: apps, displays, theme, wallpaper, bar, shortcuts, tools
 Exec=$REPO/lazy-kali-ricer
-Icon=preferences-desktop-theme
+Icon=lazy-kali-ricer
 Terminal=false
 Categories=Settings;DesktopSettings;
 Keywords=lazykaliricer;lazy;kali;ricer;rice;hyprland;theme;wallpaper;monitor;display;
