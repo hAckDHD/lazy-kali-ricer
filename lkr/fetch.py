@@ -16,6 +16,7 @@ FACTS = {
     "uptime": ("Uptime", "Uptime"),
     "packages": ("Packages", "Number of packages"),
     "shell": ("Shell", "Shell"),
+    "wm": ("WM", "Window manager (Hyprland)"),
     "terminal": ("Term", "Terminal"),
     "cpu": ("CPU", "Processor"),
     "memory": ("Memory", "Memory"),
@@ -79,6 +80,18 @@ def _packages():
 
 def _shell():
     return os.environ.get("LKR_SHELL") or _process(os.getppid())[0]
+
+
+def _wm():
+    """The window manager or desktop of this session, from the environment it set (no programs started)."""
+    if os.environ.get("HYPRLAND_INSTANCE_SIGNATURE"):
+        name = "Hyprland"
+    else:
+        name = (os.environ.get("XDG_CURRENT_DESKTOP") or os.environ.get("DESKTOP_SESSION") or "").split(":")[0]
+    kind = os.environ.get("XDG_SESSION_TYPE", "")
+    if not name or kind not in ("wayland", "x11"):
+        return name
+    return "%s (%s)" % (name, "Wayland" if kind == "wayland" else "X11")
 
 
 def _terminal():
@@ -146,7 +159,7 @@ def _vpn():
     return ", ".join(found)
 
 
-VALUES = {"os": _os, "kernel": lambda: os.uname().release, "uptime": _uptime, "packages": _packages, "shell": _shell,
+VALUES = {"os": _os, "kernel": lambda: os.uname().release, "uptime": _uptime, "packages": _packages, "shell": _shell, "wm": _wm,
           "terminal": _terminal, "cpu": _cpu, "memory": _memory, "disk": _disk, "ip": _ip, "vpn": _vpn}
 
 

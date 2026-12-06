@@ -29,7 +29,7 @@ BASIC = ["#000000", "#cd3131", "#0dbc79", "#e5e510", "#2472c8", "#bc3fbc", "#11a
 def defaults():
     theme = core.THEMES[core.DEFAULT_THEME]
     return dict(term_banner=False, term_art="pentagram", term_picture="", term_picture_width=36,
-                term_facts=["title", "os", "kernel", "uptime", "shell", "terminal", "memory", "disk", "colours"],
+                term_facts=["title", "os", "kernel", "uptime", "shell", "wm", "terminal", "memory", "disk", "colours"],
                 term_theme_colours=True, term_primary=theme["primary"], term_accent=theme["accent"],
                 term_colours=False, term_background="#000000", term_opacity=1.0,
                 term_font="", term_font_size=11)  # "" = the terminal's own font

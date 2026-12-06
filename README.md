@@ -372,7 +372,7 @@ starting other programs (about 20 ms). Works in bash and zsh, in any terminal wi
   copied from the internet can only draw. Yours is kept in `~/.config/lazy-kali-ricer/art/`.
 - **A picture**: any image, drawn with coloured half-block characters at the width you pick.
   Transparent parts stay empty. Small, simple pictures (logos, icons) work best.
-- **Facts**: user@host, system, kernel, uptime, packages, shell, terminal, processor, memory, disk,
+- **Facts**: user@host, system, kernel, uptime, packages, shell, window manager (Hyprland), terminal, processor, memory, disk,
   local IP, VPN IP (tun/wg), colour blocks. Tick the ones you want.
 - **Terminal background and opacity**: for your default terminal (Apps tab), whichever it is. Black
   and solid unless you change them. QTerminal (Kali's terminal) gets a `lazy-kali-ricer` colour
