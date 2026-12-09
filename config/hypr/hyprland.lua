@@ -141,11 +141,21 @@ hl.config({
         -- Laptops: ignored on machines without a touchpad
         touchpad = {
             tap_to_click         = true,
+            clickfinger_behavior = true,  -- Mac-style: 2-finger press = right click, 3 = middle
             natural_scroll       = true,
             disable_while_typing = true,
         },
     },
 })
+
+-- Touchpad gestures (laptops; ignored without a touchpad).
+-- 3 fingers left/right: switch workspace, following your fingers.
+hl.gesture({ fingers = 3, direction = "horizontal", action = "workspace" })
+-- 4 fingers left/right: cycle through the windows on this workspace.
+hl.gesture({ fingers = 4, direction = "left",
+    action = function() hl.dispatch(hl.dsp.window.cycle_next({ next = true })) end })
+hl.gesture({ fingers = 4, direction = "right",
+    action = function() hl.dispatch(hl.dsp.window.cycle_next({ next = false })) end })
 
 -----------------------
 ---- LOOK & FEEL ------

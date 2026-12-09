@@ -406,7 +406,7 @@ The GUI shows what it found at the bottom of the window.
 
 | Hardware | What happens |
 |----------|--------------|
-| **Laptop** (battery present) | Battery in the bar, brightness keys, touchpad tap and natural scroll, hypridle: dim, lock, screen off, suspend. |
+| **Laptop** (battery present) | Battery in the bar, brightness keys, touchpad tap, natural scroll, two-finger click for right-click, 3-finger swipe for workspaces, 4-finger swipe to cycle windows, hypridle: dim, lock, screen off, suspend. |
 | **Desktop** | No idle manager, no battery item. Lock with Super+L. |
 | **AMD CPU** | Bar temperature from `k10temp` / `zenpower`. |
 | **Intel CPU** | Bar temperature from `coretemp`. Other CPUs fall back to the kernel thermal zones. |
